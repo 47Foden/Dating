@@ -19,9 +19,9 @@ export async function loadGoogle(key) {
     document.head.append(script);
   });
   const [maps, places, routes] = await Promise.all(
-    ['maps3d', 'places', 'routes'].map((name) => google.maps.importLibrary(name)),
+    ['maps', 'places', 'routes'].map((name) => google.maps.importLibrary(name)),
   );
-  return { ...maps, ...places, ...routes };
+  return { ...maps, ...places, ...routes, Circle: google.maps.Circle, Polyline: google.maps.Polyline };
 }
 
 export async function getForecast(location) {
@@ -51,12 +51,13 @@ export async function findLocation(Place, name) {
   return places[0];
 }
 
-export async function findNearby(Place, query, center, excluded) {
-  const nearby = await search(Place, query, {
+export async function findNearby(Place, query, center, excluded, district) {
+  const nearby = await search(Place, district ? district + ' ' + query : query, {
     locationBias: { center, radius: 1400 }, maxResultCount: 12,
   });
   const place = nearby
-    .filter((item) => item.id !== excluded && meters(center, point(item.location)) <= 1800)
+    .filter((item) => !(excluded instanceof Set ? excluded.has(item.id) : item.id === excluded) &&
+      (!district || item.formattedAddress.includes(district)) && meters(center, point(item.location)) <= 1800)
     .sort((a, b) => meters(center, point(a.location)) - meters(center, point(b.location)))[0];
   if (!place) throw Error('출발지 주변에서 “' + query + '” 검색 결과가 부족하다. 위치나 조건을 바꿔 주세요.');
   return place;
@@ -66,6 +67,14 @@ export async function findStations(Place, center) {
   const { places } = await Place.searchNearby({
     fields: basicFields, includedTypes: ['subway_station'], maxResultCount: 15,
     locationRestriction: { center, radius: 2200 }, language: 'ko', region: 'kr',
+  });
+  return (places || []).filter(isSeoul);
+}
+
+export async function findLandmarks(Place, center) {
+  const { places } = await Place.searchNearby({
+    fields: basicFields, includedTypes: ['museum', 'tourist_attraction', 'art_gallery', 'shopping_mall'],
+    maxResultCount: 10, locationRestriction: { center, radius: 300 }, language: 'ko', region: 'kr',
   });
   return (places || []).filter(isSeoul);
 }
@@ -91,29 +100,38 @@ async function openStreetMapWalk(start, end) {
   throw Error('도보 경로를 가져오지 못했다. 가까운 출발지로 다시 검색해 주세요.');
 }
 
-export async function routeBetween(Route, start, end, transit = false, departure = new Date()) {
+export async function routeBetween(Route, start, end, transit = null, departure = new Date()) {
   const request = {
     origin: start, destination: end, travelMode: transit ? 'TRANSIT' : 'WALK',
     fields: ['path', 'durationMillis', 'warnings'], language: 'ko', region: 'kr',
   };
   if (transit) {
     request.departureTime = new Date(Math.max(Date.now() + 30000, departure.getTime()));
-    request.transitPreference = { allowedTransitModes: ['SUBWAY'] };
-    request.fields.push('legs.steps.transitDetails.transitLine.vehicle.vehicleType');
+    request.transitPreference = { allowedTransitModes: transit === 'subway' ? ['SUBWAY'] : ['SUBWAY', 'BUS'] };
+    request.fields.push('legs');
   }
   try {
     const { routes } = await Route.computeRoutes(request);
-    const route = routes?.find((candidate) => candidate.path?.length > 1 && Number.isFinite(candidate.durationMillis) && (!transit ||
-      candidate.legs?.some((leg) => leg.steps?.some((step) =>
-        step.transitDetails?.transitLine?.vehicle?.vehicleType === 'SUBWAY'))));
-    if (route) return {
-      path: preparePath(route.path.map(point)),
-      minutes: Math.max(1, Math.ceil(route.durationMillis / 60000)),
-      source: 'google', warnings: route.warnings || [],
-    };
+    for (const route of routes || []) {
+      if ((route.path?.length ?? 0) < 2 || !Number.isFinite(route.durationMillis)) continue;
+      const vehicles = (route.legs || []).flatMap((leg) => (leg.steps || []).map(
+        (step) => step.transitDetails?.transitLine?.vehicle?.type ||
+          step.transitDetails?.transitLine?.vehicle?.vehicleType,
+      ));
+      if (transit === 'subway' && !vehicles.some((type) => ['SUBWAY', 'METRO', 'HEAVY_RAIL', 'COMMUTER_TRAIN'].includes(type))) continue;
+      const modes = [...new Set(vehicles.filter(Boolean).map((type) => type.includes('BUS') ? '버스' : '지하철'))];
+      return {
+        path: preparePath(route.path.map(point)),
+        minutes: Math.max(1, Math.ceil(route.durationMillis / 60000)),
+        source: 'google', warnings: route.warnings || [],
+        transit: transit ? (modes.join('·') || '대중교통') : null,
+      };
+    }
   } catch {
-    if (transit) throw Error('Google에서 지하철 경로를 가져오지 못했다. 목적지와 Routes API 설정을 확인해 주세요.');
+    if (transit) throw Error('대중교통 경로를 가져오지 못했습니다. 출발지, 목적지와 Routes API 설정을 확인해 주세요.');
   }
-  if (transit) throw Error('이 목적지까지 제공되는 지하철 경로가 없다. 다른 목적지를 입력해 주세요.');
+  if (transit) throw Error(transit === 'subway'
+    ? '이 목적지까지 제공되는 지하철 경로가 없습니다.'
+    : '이 동네까지 제공되는 대중교통 경로가 없습니다.');
   return openStreetMapWalk(start, end);
 }

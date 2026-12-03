@@ -7,6 +7,9 @@ const assets = new Map([
   ['/style.css', ['style.css', 'text/css']],
   ['/app.js', ['app.js', 'text/javascript']],
   ['/services.js', ['services.js', 'text/javascript']],
+  ['/street.js', ['street.js', 'text/javascript']],
+  ['/planner.js', ['planner.js', 'text/javascript']],
+  ['/seoul-hero.webp', ['seoul-hero.webp', 'image/webp']],
   ['/course.js', ['course.js', 'text/javascript']],
 ]);
 
@@ -57,7 +60,7 @@ createServer(async (request, response) => {
   }
   try {
     const contents = await readFile(new URL(asset[0], import.meta.url));
-    response.writeHead(200, { 'Content-Type': asset[1] + '; charset=utf-8' }).end(contents);
+    response.writeHead(200, { 'Content-Type': asset[1].startsWith('text/') ? asset[1] + '; charset=utf-8' : asset[1] }).end(contents);
   } catch {
     response.writeHead(500).end();
   }
