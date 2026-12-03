@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>서울 데이트 지도</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+<main>
+  <header>
+    <h1>서울 데이트 지도</h1>
+    <p>서울 출발지 입력 → 취향에 맞는 장소 검색 → 시간대별 예보를 반영한 코스 추천 → 3D 지도에서 함께 걷기</p>
+  </header>
+  <form id="search">
+    <label>서울 출발지<input name="start" required value="홍대입구역" maxlength="100"></label>
+    <label>출발 시각 (서울)<input name="departure" type="datetime-local" required></label>
+    <label>메뉴 종류<select name="menu"><option value="">상관없음</option><option>한식</option><option>일식</option><option>양식</option><option>중식</option><option>채식</option></select></label>
+    <label>데이트 분위기<select name="mood"><option value="">상관없음</option><option value="active">활동적인 · Active</option><option value="calm">차분한 · Calm</option></select></label>
+    <button class="primary" disabled>코스 추천</button>
+  </form>
+  <p id="status" role="status">Google 지도를 불러오는 중…</p>
+  <div class="layout">
+    <section class="scene" aria-label="서울 3D 지도">
+      <div id="map"></div>
+      <div id="weather-effect" aria-hidden="true"></div>
+      <div class="weather"><strong id="forecast">예보 대기 중</strong><a href="https://open-meteo.com/">Open-Meteo</a></div>
+    </section>
+    <aside>
+      <h2>추천 코스</h2>
+      <p id="reason">출발지를 입력하면 코스가 표시된다.</p>
+      <ol id="stops"></ol>
+      <article id="arrival" hidden aria-live="polite"></article>
+    </aside>
+  </div>
+  <section class="controls" aria-label="캐릭터 조작">
+    <button id="play" class="primary" disabled>코스 재생</button>
+    <button id="manual" disabled>직접 걷기</button>
+    <label>조작할 캐릭터<select id="player"><option value="woman">여성</option><option value="man">남성</option></select></label>
+    <button id="back" disabled aria-label="뒤로 걷기">↓ 뒤로</button>
+    <button id="forward" disabled aria-label="앞으로 걷기">↑ 앞으로</button>
+    <span id="progress">직접 걷기에서 ↑/↓ 또는 W/S로 이동</span>
+  </section>
+  <p id="route-credit" hidden>도보 경로 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap 기여자</a> · <a href="https://www.openstreetmap.org/fixthemap">지도 수정</a></p>
+</main>
+<dialog id="subway">
+  <form id="ride">
+    <h2>지하철을 타시겠습니까?</h2>
+    <p id="station"></p>
+    <label>서울 내 목적지<input name="destination" required maxlength="100" placeholder="예: 서울역"></label>
+    <p id="ride-status" role="status"></p>
+    <div class="actions"><button type="button" id="skip">계속 걷기</button><button class="primary">지하철 타기</button></div>
+  </form>
+</dialog>
+</body>
+</html>
