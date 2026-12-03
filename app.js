@@ -193,6 +193,18 @@ function refreshStations(center) {
   });
 }
 
+async function recommendActivity(mood, menu, weather) {
+  try {
+    const response = await fetch('/api/recommend', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mood, menu, weather }), signal: AbortSignal.timeout(8500),
+    });
+    return response.ok ? (await response.json()).activity : null;
+  } catch {
+    return null;
+  }
+}
+
 search.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (busy || !map || $('subway').open) return;
@@ -207,9 +219,16 @@ search.addEventListener('submit', async (event) => {
     const weather = await getForecast(center).catch(() => null);
     const examples = [0, 45, 90, 135].map((minute) => forecastAt(weather, new Date(+time + minute * 60000)));
     const wet = examples.some((entry) => entry?.wet);
-    const activity = activityFor(input.get('mood'), wet);
+    const fallback = activityFor(input.get('mood'), wet);
+    const recommendation = await recommendActivity(input.get('mood'), input.get('menu'),
+      wet ? 'wet' : examples.some(Boolean) ? 'dry' : 'unknown');
+    let activity = recommendation || fallback;
     const meal = input.get('menu') || '식당';
-    const first = await findNearby(api.Place, activity.query, center, origin.id);
+    const first = await findNearby(api.Place, activity.query, center, origin.id).catch((error) => {
+      if (activity.query === fallback.query) throw error;
+      activity = fallback;
+      return findNearby(api.Place, activity.query, center, origin.id);
+    });
     const second = await findNearby(api.Place, meal, point(first.location), first.id);
     const paths = await Promise.all([
       routeBetween(api.Route, center, point(first.location)),
@@ -222,7 +241,7 @@ search.addEventListener('submit', async (event) => {
     drawCourse([
       { ...paths[0], place: first, stay: activity.minutes },
       { ...paths[1], place: second, stay: 60, menu: input.get('menu') },
-    ], origin.displayName, `${activity.query} → ${meal} · ${wet ? '강수 예보로 실내 활동 우선' : examples.some(Boolean) ? '출발 후 시간대별 예보 반영' : '예보 없음 · 선택한 취향으로 검색'}`);
+    ], origin.displayName, `${activity === recommendation ? 'AI 추천' : '기본 추천'} · ${activity.query} → ${meal} · ${wet ? '강수 예보로 실내 활동 우선' : examples.some(Boolean) ? '출발 후 시간대별 예보 반영' : '예보 없음 · 선택한 취향으로 검색'}`);
     status('코스 준비 완료 · 재생하거나 직접 걸어보세요.');
     void refreshStations(center);
   } catch (error) {
