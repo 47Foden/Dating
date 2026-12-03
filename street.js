@@ -1,20 +1,133 @@
-import { pointAt } from './course.js';
+import { SEOUL, meters, pointAt } from './course.js';
 
-const buildings = [
-  ['#564561', '#806079', '#362e4b'],
-  ['#5a586e', '#817894', '#393751'],
-  ['#72485e', '#a46d78', '#48334e'],
-  ['#5b647b', '#8394a2', '#373d56'],
-];
-const lit = ['#edb984', '#8e9cb3', '#be98bd'];
+export function offsetPosition(position, east, north) {
+  const metersPerDegree = 6371000 * Math.PI / 180;
+  const lat = Math.max(-85, Math.min(85, position.lat + north / metersPerDegree));
+  const lng = position.lng + east / (metersPerDegree * Math.cos(lat * Math.PI / 180));
+  return { lat, lng: ((lng + 540) % 360) - 180 };
+}
 
-function polygon(ctx, color, ...points) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(...points[0]);
-  for (const point of points.slice(1)) ctx.lineTo(...point);
-  ctx.closePath();
-  ctx.fill();
+export function headingBetween(from, to) {
+  const north = to.lat - from.lat;
+  const east = (to.lng - from.lng) * Math.cos(from.lat * Math.PI / 180);
+  return (Math.atan2(east, north) * 180 / Math.PI + 360) % 360;
+}
+
+export function closestRouteDistance(path, position) {
+  const longitudeScale = Math.cos(position.lat * Math.PI / 180);
+  let nearest = Infinity;
+  let distance = 0;
+  for (let index = 1; index < path.points.length; index++) {
+    const a = path.points[index - 1];
+    const b = path.points[index];
+    const x = (b.lng - a.lng) * longitudeScale;
+    const y = b.lat - a.lat;
+    const lengthSquared = x * x + y * y;
+    if (!lengthSquared) continue;
+    const projection = ((position.lng - a.lng) * longitudeScale * x + (position.lat - a.lat) * y) / lengthSquared;
+    const ratio = Math.min(1, Math.max(0, projection));
+    const candidate = path.offsets[index - 1] + ratio * (path.offsets[index] - path.offsets[index - 1]);
+    const separation = meters(position, pointAt(path, candidate));
+    if (separation < nearest) {
+      nearest = separation;
+      distance = candidate;
+    }
+  }
+  return distance;
+}
+
+const panoramaRadius = 25;
+const locationUpdateDistance = 12;
+
+export class StreetScene {
+  constructor(api, background, streetView, label, onViewChange) {
+    this.label = label;
+    this.element = streetView;
+    this.onViewChange = onViewChange;
+    this.satellite = new api.Map(background, {
+      center: SEOUL, zoom: 19, mapTypeId: 'hybrid',
+      gestureHandling: 'none', keyboardShortcuts: false, disableDefaultUI: true,
+      clickableIcons: false,
+    });
+    this.panorama = new api.StreetViewPanorama(streetView, {
+      visible: false, disableDefaultUI: true, clickToGo: false, linksControl: false,
+      keyboardShortcuts: false, scrollwheel: false, motionTracking: false,
+    });
+    this.service = new api.StreetViewService();
+    this.outdoor = api.StreetViewSource.OUTDOOR;
+    this.preferSatellite = false;
+    this.panorama.addListener('status_changed', () => {
+      if (this.panorama.getStatus() !== 'OK') this.showSatellite();
+      else if (this.panorama.getVisible()) this.showPanorama();
+    });
+    this.showSatellite();
+  }
+
+  showSatellite() {
+    if (this.panorama.getVisible()) this.panorama.setVisible(false);
+    this.element.removeAttribute('data-visible');
+    this.label.textContent = '실제 위성 지도';
+    this.onViewChange();
+  }
+
+  showPanorama() {
+    this.element.setAttribute('data-visible', '');
+    this.label.textContent = '실제 거리뷰 · 촬영 위치 기준';
+    this.onViewChange();
+  }
+
+  setSatellitePreference(enabled) {
+    this.preferSatellite = enabled;
+    if (enabled) this.showSatellite();
+    else {
+      this.requestPosition = null;
+      if (this.position) this.update(this.position, this.heading);
+    }
+  }
+
+  update(position, heading) {
+    this.position = position;
+    this.heading = heading;
+    this.satellite.setCenter(position);
+    if (this.preferSatellite) return;
+    if (this.capture && meters(position, this.capture) <= panoramaRadius && this.panorama.getVisible()) {
+      this.panorama.setPov({ heading, pitch: 0 });
+    } else if (this.panorama.getVisible()) {
+      this.showSatellite();
+    }
+    if (this.requestPosition && meters(position, this.requestPosition) < locationUpdateDistance) return;
+    if (this.pending) return;
+    void this.lookup(position);
+  }
+
+  async lookup(position) {
+    this.pending = true;
+    this.requestPosition = position;
+    try {
+      const { data } = await this.service.getPanorama({
+        location: position, radius: panoramaRadius, sources: [this.outdoor],
+      });
+      if (this.preferSatellite) return;
+      const capture = data.location?.latLng?.toJSON();
+      if (!capture || meters(this.position, capture) > panoramaRadius) {
+        this.showSatellite();
+        return;
+      }
+      this.capture = capture;
+      if (this.panorama.getPano() !== data.location.pano) {
+        this.showSatellite();
+        this.panorama.setPano(data.location.pano);
+      }
+      this.panorama.setPov({ heading: this.heading, pitch: 0 });
+      this.panorama.setVisible(true);
+      if (this.panorama.getStatus() === 'OK') this.showPanorama();
+    } catch {
+      this.showSatellite();
+    } finally {
+      this.pending = false;
+      if (!this.preferSatellite && meters(position, this.position) >= locationUpdateDistance) void this.lookup(this.position);
+    }
+  }
 }
 
 function avatar(ctx, x, y, stride, woman, selected) {
@@ -59,7 +172,7 @@ function avatar(ctx, x, y, stride, woman, selected) {
   ctx.restore();
 }
 
-export function drawStreet(canvas, path, distance, walking, player, label) {
+export function drawCharacters(canvas, step, walking, player, aerial) {
   const width = canvas.clientWidth;
   const height = canvas.clientHeight;
   if (!width || !height) return;
@@ -68,86 +181,9 @@ export function drawStreet(canvas, path, distance, walking, player, label) {
     canvas.height = height;
   }
   const ctx = canvas.getContext('2d');
-  const horizon = height * .36;
-  const sky = ctx.createLinearGradient(0, 0, 0, horizon + 90);
-  sky.addColorStop(0, '#62648e');
-  sky.addColorStop(.72, '#d79cac');
-  sky.addColorStop(1, '#fac191');
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, width, height);
-  for (const [color, offset] of [['#82718f', 0], ['#6c5d7c', 12]]) {
-    const ridge = Array.from({ length: 24 }, (_, i) => [i * width / 23,
-      horizon + offset - (Math.sin(i * .45 + offset) + Math.cos(i * .74)) * 14]);
-    polygon(ctx, color, ...ridge, [width, horizon + 65], [0, horizon + 65]);
-  }
-  ctx.fillStyle = '#504759';
-  ctx.fillRect(0, horizon + 20, width, height);
-  const eye = pointAt(path, distance);
-  const before = pointAt(path, Math.max(0, distance - 9));
-  const after = pointAt(path, Math.min(path.length, distance + 12));
-  const longitudeScale = Math.cos(eye.lat * Math.PI / 180) * 111195;
-  const heading = Math.atan2((after.lng - before.lng) * longitudeScale, (after.lat - before.lat) * 111195);
-  const view = (position) => {
-    const east = (position.lng - eye.lng) * longitudeScale;
-    const north = (position.lat - eye.lat) * 111195;
-    return [east * Math.cos(heading) - north * Math.sin(heading),
-      east * Math.sin(heading) + north * Math.cos(heading)];
-  };
-  const project = (x, z, y = 0) => {
-    const scale = Math.min(width, height) * .85 / Math.max(2, z + 13);
-    return [width / 2 + x * scale, horizon + (7 - y) * scale];
-  };
-  const first = Math.max(0, Math.floor((distance - 11) / 7));
-  const nodes = [];
-  for (let i = first; i <= first + 22; i++) {
-    const step = i * 7;
-    // Extend the last street visually past the destination.
-    const [x, z] = view(pointAt(path, Math.min(step, path.length)));
-    nodes.push([x, z + Math.max(0, step - path.length), i]);
-  }
-  for (let i = nodes.length - 2; i >= 0; i--) {
-    const [x, z] = nodes[i];
-    const [nx, nz] = nodes[i + 1];
-    if (z < -12 || nz < -12) continue;
-    polygon(ctx, '#867285', project(x - 8, z), project(x + 8, z), project(nx + 8, nz), project(nx - 8, nz));
-    polygon(ctx, '#40394e', project(x - 4.8, z), project(x + 4.8, z), project(nx + 4.8, nz), project(nx - 4.8, nz));
-    polygon(ctx, '#e5b5a6', project(x - .13, z), project(x + .13, z), project((x + nx) / 2 + .13, (z + nz) / 2), project((x + nx) / 2 - .13, (z + nz) / 2));
-  }
-  for (const [x, z, i] of [...nodes].sort((a, b) => b[1] - a[1])) {
-    if (z < -6) continue;
-    for (const side of [-1, 1]) {
-      const outer = x + side * 18;
-      const inner = x + side * 8.5;
-      const roof = 8 + (i * 11 + side + 16) % 13;
-      const [front, top, wall] = buildings[(i + (side === 1 ? 2 : 0)) % buildings.length];
-      polygon(ctx, wall, project(inner, z), project(inner, z + 6), project(inner, z + 6, roof), project(inner, z, roof));
-      polygon(ctx, front, project(inner, z), project(outer, z), project(outer, z, roof), project(inner, z, roof));
-      polygon(ctx, top, project(inner, z, roof), project(outer, z, roof), project(outer, z + 6, roof), project(inner, z + 6, roof));
-      for (let floor = 3; floor < roof - 1; floor += 3) {
-        for (let col = 1; col <= 7; col += 3) {
-          const left = inner + side * col;
-          const right = left + side * 1.25;
-          polygon(ctx, lit[(i + floor + col) % 3], project(left, z, floor), project(right, z, floor), project(right, z, floor + 1.3), project(left, z, floor + 1.3));
-        }
-      }
-      if (i % 3 === 0) {
-        polygon(ctx, '#ba7792', project(inner, z, 2.7), project(outer, z, 2.7), project(outer, z - .4, 1.8), project(inner, z - .4, 1.8));
-      }
-    }
-  }
-  if (label) {
-    ctx.font = 'bold 13px system-ui';
-    ctx.textAlign = 'center';
-    const signWidth = Math.min(width - 32, ctx.measureText(label).width + 24);
-    const y = height * .53;
-    ctx.fillStyle = '#342746eb';
-    ctx.beginPath();
-    ctx.roundRect(width / 2 - signWidth / 2, y - 18, signWidth, 27, 6);
-    ctx.fill();
-    ctx.fillStyle = '#ffdfba';
-    ctx.fillText(label, width / 2, y, signWidth - 14);
-  }
-  const stride = walking ? Math.sin(distance * 1.05) * 5 : 0;
-  avatar(ctx, width / 2 - 26, height * .77, stride, true, player === 'woman');
-  avatar(ctx, width / 2 + 26, height * .77, -stride, false, player === 'man');
+  ctx.clearRect(0, 0, width, height);
+  const stride = walking ? Math.sin(step * 1.4) * 5 : 0;
+  const y = height * (aerial ? .56 : .78);
+  avatar(ctx, width / 2 - 26, y, stride, true, player === 'woman');
+  avatar(ctx, width / 2 + 26, y, -stride, false, player === 'man');
 }

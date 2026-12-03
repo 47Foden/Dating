@@ -18,10 +18,10 @@ export async function loadGoogle(key) {
     script.src = 'https://maps.googleapis.com/maps/api/js?' + query;
     document.head.append(script);
   });
-  const [maps, places, routes] = await Promise.all(
-    ['maps', 'places', 'routes'].map((name) => google.maps.importLibrary(name)),
+  const [maps, places, routes, streetView] = await Promise.all(
+    ['maps', 'places', 'routes', 'streetView'].map((name) => google.maps.importLibrary(name)),
   );
-  return { ...maps, ...places, ...routes, Circle: google.maps.Circle, Polyline: google.maps.Polyline };
+  return { ...maps, ...places, ...routes, ...streetView, Circle: google.maps.Circle, Polyline: google.maps.Polyline };
 }
 
 export async function getForecast(location) {

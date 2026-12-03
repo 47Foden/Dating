@@ -2,7 +2,7 @@ import { SEOUL, forecastAt, meters, pointAt, seoulTime } from './course.js';
 import { findLandmarks, findLocation, findStations, loadGoogle, point, routeBetween } from './services.js';
 
 import { districts, planDate } from './planner.js';
-import { drawStreet } from './street.js';
+import { closestRouteDistance, drawCharacters, headingBetween, offsetPosition, StreetScene } from './street.js';
 
 const $ = (id) => document.getElementById(id);
 const search = $('search');
@@ -17,8 +17,8 @@ search.elements.departure.max = seoulTime(new Date(+now + 6 * 86400000));
 for (const district of districts) {
   $('district').add(new Option(district.name + ' · ' + district.area, district.name));
 }
-let api, map, lead, stationCenter;
-let lastSceneLabel, landmarkCenter;
+let api, map, lead, scene, stationCenter;
+let landmarkCenter, walkPosition, heading = 0, steps = 0;
 let landmarks = [];
 const resize = new ResizeObserver(() => {
   if (legs.length) renderStreet();
@@ -26,7 +26,9 @@ const resize = new ResizeObserver(() => {
 resize.observe($('street'));
 let departure = now, hourly, effect, weatherText;
 let legs = [], legIndex = 0, distance = 0, stations = [], station;
-let mode = 'paused', direction = 0, lastFrame = 0, lastCamera = 0;
+let mode = 'paused', lastFrame = 0, lastCamera = 0;
+const movement = new Map();
+const walkButtons = new Map([['forward', [0, 1]], ['back', [0, -1]], ['left', [-1, 0]], ['right', [1, 0]]]);
 let busy = false, arrived = false, detailRequest = 0;
 
 const overlays = [];
@@ -79,29 +81,33 @@ function updateControls() {
   const leg = legs[legIndex];
   const finished = arrived && legIndex === legs.length - 1;
   $('play').disabled = !leg || busy || finished;
-  const manualLeg = arrived ? legs[legIndex + 1] : leg;
-  $('manual').disabled = !manualLeg || busy || Boolean(manualLeg.transit);
-  $('play').textContent = mode === 'auto' ? '일시정지' : '코스 재생';
-  $('forward').disabled = $('back').disabled = mode !== 'manual' || busy;
+  $('manual').disabled = !leg || busy || Boolean(leg.transit && !arrived);
+  $('play').textContent = mode === 'auto' ? '일시정지' : walkPosition && !arrived ? '코스 복귀 · 재생' : '코스 재생';
+  for (const id of walkButtons.keys()) $(id).disabled = mode !== 'manual' || busy;
   $('manual').setAttribute('aria-pressed', String(mode === 'manual'));
 }
 
 function setMode(next) {
   mode = next;
-  direction = 0;
+  movement.clear();
   updateControls();
+  if (legs.length) renderStreet();
 }
 
 function renderStreet() {
-  const leg = legs[legIndex];
-  drawStreet($('street'), leg.path, distance, !leg.transit &&
-    (mode === 'auto' || Boolean(direction)), $('player').value, lastSceneLabel);
+  drawCharacters($('street'), walkPosition ? steps : distance,
+    mode === 'auto' || (mode === 'manual' && movement.size > 0),
+    $('player').value, !$('panorama').hasAttribute('data-visible'));
 }
 
-function moveCharacters() {
+function moveCharacters(syncCamera = false) {
   const leg = legs[legIndex];
-  if (!leg) return;
-  const position = pointAt(leg.path, distance);
+  if (!leg || (leg.transit && !arrived)) return;
+  const position = walkPosition || pointAt(leg.path, distance);
+  if (!walkPosition) {
+    heading = headingBetween(pointAt(leg.path, Math.max(0, distance - 4)),
+      pointAt(leg.path, Math.min(leg.path.length, distance + 4)));
+  }
   const target = [leg, ...legs].find((item) => meters(position, point(item.place.location)) <= 55) ||
     landmarks.find((item) => meters(position, point(item.place.location)) <= 55);
   $('near-place').hidden = !target || Boolean(leg.transit && !arrived);
@@ -126,15 +132,16 @@ function moveCharacters() {
   if ((!leg.transit || arrived) && (!landmarkCenter || meters(position, landmarkCenter) > 185)) {
     void refreshLandmarks(position);
   }
-  lastSceneLabel = target?.place.displayName || station?.displayName || '';
   renderStreet();
   const elapsed = leg.startMinute + leg.minutes * (leg.path.length ? distance / leg.path.length : 1);
   displayWeather(new Date(+departure + elapsed * 60000));
-  const progress = leg.transit && !arrived ? leg.transit + ' 이동 중' : `구간 ${legIndex + 1}/${legs.length}`;
-  $('progress').textContent = `${progress} · ${Math.round(distance)} / ${Math.round(leg.path.length)} m`;
-  if (performance.now() - lastCamera > 100 || arrived) {
+  const progress = walkPosition ? '자유 걷기 · 방향키 또는 WASD' :
+    `구간 ${legIndex + 1}/${legs.length} · ${Math.round(distance)} / ${Math.round(leg.path.length)} m`;
+  if ($('progress').textContent !== progress) $('progress').textContent = progress;
+  if (syncCamera || performance.now() - lastCamera > 100) {
     lead.setCenter(position);
     map.setCenter(position);
+    scene.update(position, heading);
     lastCamera = performance.now();
   }
 }
@@ -148,6 +155,8 @@ function drawCourse(nextLegs, origin, reason) {
   $('experience').hidden = false;
   $('travel').hidden = true;
   legIndex = 0;
+  walkPosition = null;
+  steps = 0;
   distance = 0;
   arrived = false;
   detailRequest++;
@@ -179,7 +188,7 @@ function drawCourse(nextLegs, origin, reason) {
   }
   lead.setCenter(legs[0].path.points[0]);
   map.setCenter(legs[0].path.points[0]);
-  moveCharacters();
+  moveCharacters(true);
 }
 
 async function showPlace(leg, reached) {
@@ -295,42 +304,75 @@ function prepareNextLeg() {
     legIndex++;
     distance = 0;
     arrived = false;
-    moveCharacters();
+    moveCharacters(true);
   }
 }
 
 $('play').onclick = () => {
   if (mode === 'auto') return setMode('paused');
+  if (walkPosition && !arrived) distance = closestRouteDistance(legs[legIndex].path, walkPosition);
+  walkPosition = null;
   prepareNextLeg();
   if (legs[legIndex].transit) beginTransit();
-  else setMode('auto');
+  else {
+    setMode('auto');
+    moveCharacters(true);
+  }
 };
 $('manual').onclick = () => {
-  prepareNextLeg();
+  walkPosition ||= pointAt(legs[legIndex].path, distance);
   setMode('manual');
+  moveCharacters(true);
 };
 $('player').onchange = renderStreet;
+$('satellite-toggle').onclick = (event) => {
+  const button = event.currentTarget;
+  const enabled = button.getAttribute('aria-pressed') !== 'true';
+  button.setAttribute('aria-pressed', String(enabled));
+  scene.setSatellitePreference(enabled);
+};
 
-const keys = new Map([['ArrowUp', 1], ['w', 1], ['ArrowDown', -1], ['s', -1]]);
+const keys = new Map([
+  ['ArrowUp', 'forward'], ['w', 'forward'], ['ArrowDown', 'back'], ['s', 'back'],
+  ['ArrowLeft', 'left'], ['a', 'left'], ['ArrowRight', 'right'], ['d', 'right'],
+]);
 window.addEventListener('keydown', (event) => {
-  if (mode !== 'manual' || !keys.has(event.key) || event.target.closest('input, select, textarea, dialog')) return;
+  const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+  if (mode !== 'manual' || !keys.has(key) || event.target.closest('input, select, textarea, dialog, [contenteditable]')) return;
   event.preventDefault();
-  direction = keys.get(event.key);
+  movement.set(key, walkButtons.get(keys.get(key)));
 });
 window.addEventListener('keyup', (event) => {
-  if (keys.get(event.key) === direction) direction = 0;
+  movement.delete(event.key.length === 1 ? event.key.toLowerCase() : event.key);
+  if (!movement.size && walkPosition) moveCharacters(true);
 });
-window.addEventListener('blur', () => { direction = 0; });
-for (const [id, sign] of [['forward', 1], ['back', -1]]) {
+window.addEventListener('blur', () => {
+  movement.clear();
+  if (walkPosition) moveCharacters(true);
+});
+for (const [id, vector] of walkButtons) {
   const button = $(id);
   button.addEventListener('pointerdown', (event) => {
     button.setPointerCapture(event.pointerId);
-    direction = sign;
+    movement.set(event.pointerId, vector);
   });
-  button.addEventListener('lostpointercapture', () => { direction = 0; });
+  button.addEventListener('lostpointercapture', (event) => {
+    movement.delete(event.pointerId);
+    if (!movement.size && walkPosition) moveCharacters(true);
+  });
   button.addEventListener('click', (event) => {
-    if (event.detail === 0 && mode === 'manual') advance(sign * 8);
+    if (event.detail === 0 && mode === 'manual') walk(vector[0], vector[1], 2, true);
   });
+}
+
+function walk(east, north, length, syncCamera = false) {
+  const speed = Math.hypot(east, north);
+  if (!speed) return;
+  const next = offsetPosition(walkPosition, east / speed * length, north / speed * length);
+  heading = headingBetween(walkPosition, next);
+  walkPosition = next;
+  steps += length;
+  moveCharacters(syncCamera);
 }
 
 function beginTransit() {
@@ -386,7 +428,7 @@ function advance(delta) {
     arrived = true;
     $('travel').hidden = true;
     setMode('paused');
-    moveCharacters();
+    moveCharacters(true);
     void showPlace(leg, true);
     if (leg.transit) status(legIndex < legs.length - 1 ? '하차 완료 · 재생 또는 직접 걷기로 동네를 둘러보세요.' : '하차 완료 · 두 인물이 목적지에 도착했습니다.');
     else if (legIndex < legs.length - 1) status('장소 도착 · 재생 또는 직접 걷기를 누르면 다음 구간으로 이동한다.');
@@ -400,7 +442,14 @@ function animate(time) {
   const dt = Math.min((time - lastFrame) / 1000, .1);
   lastFrame = time;
   if (mode === 'auto') advance((legs[legIndex].transit ? Math.max(1, legs[legIndex].path.length / 4) : 34) * dt);
-  if (mode === 'manual' && direction) advance(20 * direction * dt);
+  if (mode === 'manual' && movement.size && dt > 0) {
+    let east = 0, north = 0;
+    for (const vector of new Set(movement.values())) {
+      east += vector[0];
+      north += vector[1];
+    }
+    walk(east, north, 4 * dt);
+  }
   requestAnimationFrame(animate);
 }
 
@@ -414,6 +463,9 @@ try {
   lead = new api.Circle({
     map, center: SEOUL, radius: 10, fillColor: '#e05b88', fillOpacity: 1,
     strokeColor: '#ffffff', strokeWeight: 2, zIndex: 5,
+  });
+  scene = new StreetScene(api, $('satellite'), $('panorama'), $('scene-source'), () => {
+    if (legs.length) renderStreet();
   });
   startButton.disabled = false;
   status('서울 내 출발지를 입력해 주세요.');
