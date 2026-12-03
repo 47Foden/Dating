@@ -2,7 +2,7 @@ import { SEOUL, forecastAt, meters, pointAt, seoulTime } from './course.js';
 import { findLandmarks, findLocation, findStations, loadGoogle, point, routeBetween } from './services.js';
 
 import { districts, planDate } from './planner.js';
-import { closestRouteDistance, drawCharacters, headingBetween, offsetPosition, StreetScene } from './street.js';
+import { closestRouteDistance, headingBetween, linkInDirection, offsetPosition, StreetScene } from './street.js';
 
 const $ = (id) => document.getElementById(id);
 const search = $('search');
@@ -18,18 +18,14 @@ for (const district of districts) {
   $('district').add(new Option(district.name + ' · ' + district.area, district.name));
 }
 let api, map, lead, scene, stationCenter;
-let landmarkCenter, walkPosition, heading = 0, steps = 0;
+let landmarkCenter, walkPosition, heading = 0, lastStep = 0;
 let landmarks = [];
-const resize = new ResizeObserver(() => {
-  if (legs.length) renderStreet();
-});
-resize.observe($('street'));
 let departure = now, hourly, effect, weatherText;
 let legs = [], legIndex = 0, distance = 0, stations = [], station;
 let mode = 'paused', lastFrame = 0, lastCamera = 0;
 const movement = new Map();
 const walkButtons = new Map([['forward', [0, 1]], ['back', [0, -1]], ['left', [-1, 0]], ['right', [1, 0]]]);
-let busy = false, arrived = false, detailRequest = 0;
+let busy = false, arrived = false, detailRequest = 0, resumeWalking = false;
 
 const overlays = [];
 
@@ -90,14 +86,9 @@ function updateControls() {
 function setMode(next) {
   mode = next;
   movement.clear();
+  sceneStatus('');
   updateControls();
-  if (legs.length) renderStreet();
-}
-
-function renderStreet() {
-  drawCharacters($('street'), walkPosition ? steps : distance,
-    mode === 'auto' || (mode === 'manual' && movement.size > 0),
-    $('player').value, !$('panorama').hasAttribute('data-visible'));
+  if (next !== 'manual') scene.stopWalking();
 }
 
 function moveCharacters(syncCamera = false) {
@@ -119,11 +110,19 @@ function moveCharacters(syncCamera = false) {
       $('arrival').scrollIntoView({ block: 'nearest' });
     };
   }
-  station = !leg.transit || arrived ? stations.find((item) =>
-    meters(position, point(item.location)) <= 75) : null;
+  station = null;
+  let stationDistance = 75;
+  if (!leg.transit || arrived) {
+    for (const candidate of stations) {
+      const separation = meters(position, point(candidate.location));
+      if (separation > stationDistance) continue;
+      station = candidate;
+      stationDistance = separation;
+    }
+  }
   $('board').hidden = !station;
   if (station) {
-    const label = station.displayName + ' · 지하철 타기';
+    const label = station.displayName + (mode === 'manual' ? ' · 입장 [E]' : ' · 입장');
     if ($('board').textContent !== label) $('board').textContent = label;
   }
   if ((!leg.transit || arrived) && (!stationCenter || meters(position, stationCenter) > 650)) {
@@ -132,16 +131,16 @@ function moveCharacters(syncCamera = false) {
   if ((!leg.transit || arrived) && (!landmarkCenter || meters(position, landmarkCenter) > 185)) {
     void refreshLandmarks(position);
   }
-  renderStreet();
   const elapsed = leg.startMinute + leg.minutes * (leg.path.length ? distance / leg.path.length : 1);
   displayWeather(new Date(+departure + elapsed * 60000));
-  const progress = walkPosition ? '자유 걷기 · 방향키 또는 WASD' :
+  const progress = mode === 'manual' ?
+    (scene.isStreetView ? '↑↓ 이동 · ←→ 둘러보기' : '위성 보기 · 방향키로 위치 탐색') :
     `구간 ${legIndex + 1}/${legs.length} · ${Math.round(distance)} / ${Math.round(leg.path.length)} m`;
   if ($('progress').textContent !== progress) $('progress').textContent = progress;
   if (syncCamera || performance.now() - lastCamera > 100) {
     lead.setCenter(position);
     map.setCenter(position);
-    scene.update(position, heading);
+    scene.update(position, heading, mode === 'manual');
     lastCamera = performance.now();
   }
 }
@@ -156,7 +155,6 @@ function drawCourse(nextLegs, origin, reason) {
   $('travel').hidden = true;
   legIndex = 0;
   walkPosition = null;
-  steps = 0;
   distance = 0;
   arrived = false;
   detailRequest++;
@@ -320,16 +318,25 @@ $('play').onclick = () => {
   }
 };
 $('manual').onclick = () => {
-  walkPosition ||= pointAt(legs[legIndex].path, distance);
+  const entering = !walkPosition;
+  walkPosition ||= scene.isStreetView ? scene.capture : pointAt(legs[legIndex].path, distance);
   setMode('manual');
+  if (entering && scene.isStreetView) {
+    const view = scene.currentHeading();
+    heading = linkInDirection(scene.availableLinks(), view, 181)?.heading ?? view;
+    scene.look(heading);
+  }
   moveCharacters(true);
 };
-$('player').onchange = renderStreet;
+function sceneStatus(message) {
+  $('walk-status').textContent = message;
+}
 $('satellite-toggle').onclick = (event) => {
   const button = event.currentTarget;
   const enabled = button.getAttribute('aria-pressed') !== 'true';
   button.setAttribute('aria-pressed', String(enabled));
   scene.setSatellitePreference(enabled);
+  moveCharacters(true);
 };
 
 const keys = new Map([
@@ -338,9 +345,20 @@ const keys = new Map([
 ]);
 window.addEventListener('keydown', (event) => {
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
-  if (mode !== 'manual' || !keys.has(key) || event.target.closest('input, select, textarea, dialog, [contenteditable]')) return;
+  if (mode !== 'manual' || event.target.closest('input, select, textarea, dialog, [contenteditable]')) return;
+  if (key === 'e' && station && !event.repeat) {
+    event.preventDefault();
+    $('board').click();
+    return;
+  }
+  if (!keys.has(key)) return;
   event.preventDefault();
-  movement.set(key, walkButtons.get(keys.get(key)));
+  const vector = walkButtons.get(keys.get(key));
+  if (!event.repeat) {
+    lastStep = -Infinity;
+    if (scene.isStreetView) walk(vector[0], vector[1], .12, performance.now(), true);
+  }
+  movement.set(key, vector);
 });
 window.addEventListener('keyup', (event) => {
   movement.delete(event.key.length === 1 ? event.key.toLowerCase() : event.key);
@@ -354,6 +372,8 @@ for (const [id, vector] of walkButtons) {
   const button = $(id);
   button.addEventListener('pointerdown', (event) => {
     button.setPointerCapture(event.pointerId);
+    lastStep = -Infinity;
+    if (scene.isStreetView) walk(vector[0], vector[1], .12, performance.now(), true);
     movement.set(event.pointerId, vector);
   });
   button.addEventListener('lostpointercapture', (event) => {
@@ -361,18 +381,39 @@ for (const [id, vector] of walkButtons) {
     if (!movement.size && walkPosition) moveCharacters(true);
   });
   button.addEventListener('click', (event) => {
-    if (event.detail === 0 && mode === 'manual') walk(vector[0], vector[1], 2, true);
+    if (event.detail === 0 && mode === 'manual') walk(vector[0], vector[1], .25, performance.now(), true);
   });
 }
 
-function walk(east, north, length, syncCamera = false) {
-  const speed = Math.hypot(east, north);
-  if (!speed) return;
-  const next = offsetPosition(walkPosition, east / speed * length, north / speed * length);
+function setWalkingLocation(position, view) {
+  if (mode !== 'manual') return;
+  walkPosition = position;
+  heading = view;
+  sceneStatus('');
+  moveCharacters(true);
+}
+
+function walk(east, north, dt, time, tap = false) {
+  if (scene.isStreetView) {
+    if (east) {
+      heading = (scene.currentHeading() + east * 104 * dt + 360) % 360;
+      scene.look(heading);
+      sceneStatus('');
+    }
+    if (north && (tap || time - lastStep >= 650)) {
+      lastStep = time;
+      void scene.step(north, setWalkingLocation).then((moved) => {
+        if (moved === false && mode === 'manual') sceneStatus('이 방향에 연결된 촬영 지점이 없습니다. 좌우로 둘러보세요.');
+      });
+    }
+    return;
+  }
+  const magnitude = Math.hypot(east, north);
+  if (!magnitude) return;
+  const next = offsetPosition(walkPosition, east / magnitude * dt * 4, north / magnitude * dt * 4);
   heading = headingBetween(walkPosition, next);
   walkPosition = next;
-  steps += length;
-  moveCharacters(syncCamera);
+  moveCharacters(tap);
 }
 
 function beginTransit() {
@@ -384,15 +425,20 @@ function beginTransit() {
 
 $('board').onclick = () => {
   if (!station || busy) return;
-  $('station').textContent = station.displayName + ' · 75m 이내';
+  $('station').textContent = station.displayName + '에서 출발합니다. 내릴 역이나 목적지를 입력하세요.';
   ride.reset();
   $('ride-status').textContent = '';
+  resumeWalking = mode === 'manual';
   setMode('paused');
   $('subway').showModal();
 };
 
 $('skip').onclick = () => { if (!busy) $('subway').close(); };
 $('subway').addEventListener('cancel', (event) => { if (busy) event.preventDefault(); });
+$('subway').addEventListener('close', () => {
+  if (resumeWalking) $('manual').click();
+  resumeWalking = false;
+});
 
 ride.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -410,6 +456,7 @@ ride.addEventListener('submit', async (event) => {
     departure = new Date(Math.max(Date.now(), +time));
     $('scene-district').textContent = place.displayName;
     drawCourse([{ ...route, place, stay: 0 }], boardingStation.displayName, '지하철 이동 · 약 ' + route.minutes + '분');
+    resumeWalking = false;
     $('subway').close();
     beginTransit();
     status('지하철 경로를 재생하는 중…');
@@ -430,7 +477,7 @@ function advance(delta) {
     setMode('paused');
     moveCharacters(true);
     void showPlace(leg, true);
-    if (leg.transit) status(legIndex < legs.length - 1 ? '하차 완료 · 재생 또는 직접 걷기로 동네를 둘러보세요.' : '하차 완료 · 두 인물이 목적지에 도착했습니다.');
+    if (leg.transit) status(legIndex < legs.length - 1 ? '하차 완료 · 재생 또는 직접 걷기로 동네를 둘러보세요.' : '하차 완료 · 목적지에 도착했습니다.');
     else if (legIndex < legs.length - 1) status('장소 도착 · 재생 또는 직접 걷기를 누르면 다음 구간으로 이동한다.');
     else status('데이트 코스의 마지막 장소에 도착했습니다.');
   } else {
@@ -448,7 +495,7 @@ function animate(time) {
       east += vector[0];
       north += vector[1];
     }
-    walk(east, north, 4 * dt);
+    walk(east, north, dt, time);
   }
   requestAnimationFrame(animate);
 }
@@ -464,9 +511,8 @@ try {
     map, center: SEOUL, radius: 10, fillColor: '#e05b88', fillOpacity: 1,
     strokeColor: '#ffffff', strokeWeight: 2, zIndex: 5,
   });
-  scene = new StreetScene(api, $('satellite'), $('panorama'), $('scene-source'), () => {
-    if (legs.length) renderStreet();
-  });
+  scene = new StreetScene(api, $('satellite'), $('panorama'), $('scene-source'));
+  scene.onManualCapture = setWalkingLocation;
   startButton.disabled = false;
   status('서울 내 출발지를 입력해 주세요.');
   requestAnimationFrame(animate);

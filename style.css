@@ -29,12 +29,12 @@ button:disabled{opacity:.55;cursor:default}
 #status,#reason,#route-credit,#ride-status{color:var(--dim);font-size:.88rem;line-height:1.6}
 #status{margin:12px 0 0}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(235px,300px);gap:15px}
-.scene{min-height:550px;position:relative;overflow:hidden;border:1px solid var(--line);border-radius:20px;background:#493a62}
-#street,#weather-effect{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.scene{height:clamp(550px,72vh,760px);align-self:start;position:relative;overflow:hidden;border:1px solid var(--line);border-radius:20px;background:#493a62}
+#weather-effect{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 .scene-imagery{position:absolute;inset:0}
 #panorama{visibility:hidden}
 #panorama[data-visible]{visibility:visible}
-#street,#weather-effect{z-index:1}
+#weather-effect{z-index:1}
 .scene-label,.minimap,.nearby,.controls{position:absolute;z-index:2}
 .scene-label,.minimap,.controls{background:#181425e8;border:1px solid #ffffff36;border-radius:12px}
 .scene-label{top:16px;left:16px;display:grid;gap:4px;padding:10px 13px}
@@ -64,7 +64,7 @@ dialog::backdrop{background:#100b1caa}
 .snow .drop{width:5px;height:5px;border-radius:50%;background:#fff9}
 @keyframes fall{to{transform:translate(35px,600px)}}
 @media(max-width:1100px){#search{grid-template-columns:repeat(4,minmax(0,1fr))}}
-@media(max-width:760px){.layout{grid-template-columns:1fr}.scene{min-height:490px}.minimap{height:105px}#search{grid-template-columns:repeat(2,minmax(0,1fr))}#search>button{grid-column:1/-1}.nearby{bottom:138px}.scene-label{max-width:50%}}
+@media(max-width:760px){.layout{grid-template-columns:1fr}.scene{height:490px}.minimap{height:105px}#search{grid-template-columns:repeat(2,minmax(0,1fr))}#search>button{grid-column:1/-1}.nearby{bottom:138px}.scene-label{max-width:50%}}
 @media(prefers-reduced-motion:reduce){.drop,.spinner{animation:none}.drop{top:var(--static-top)}}
 @media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}#search input,#search select{min-width:0}.nearby{right:16px}.nearby button{max-width:100%;overflow-wrap:anywhere}.intro{max-width:100%}}
 
@@ -72,3 +72,6 @@ dialog::backdrop{background:#100b1caa}
 
 #satellite-toggle{justify-self:start;min-height:28px;padding:4px 7px;font-size:.72rem}
 #satellite-toggle[aria-pressed="true"]{border-color:var(--accent)}
+
+#walk-status{font-size:.76rem;color:var(--accent)}
+#walk-status:empty{display:none}

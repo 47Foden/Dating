@@ -29,10 +29,9 @@
   </section>
   <section id="experience" class="experience" aria-label="가상 서울 체험" hidden>
     <div class="layout">
-      <section class="scene" aria-label="두 인물이 걷는 서울의 실제 거리와 위성 지도">
+      <section class="scene" aria-label="서울의 실제 거리와 위성 지도">
         <div id="satellite" class="scene-imagery" aria-label="현재 위치의 위성 지도"></div>
         <div id="panorama" class="scene-imagery" aria-label="현재 위치 주변의 Google 거리뷰"></div>
-        <canvas id="street" aria-label="두 인물"></canvas>
         <div id="weather-effect" aria-hidden="true"></div>
         <div class="scene-label"><strong id="scene-district"></strong><span id="scene-source"></span><span id="forecast"></span><button type="button" id="satellite-toggle" aria-pressed="false">위성 보기</button></div>
         <div class="minimap"><div id="map"></div><span>미니맵</span></div>
@@ -41,12 +40,11 @@
         <div class="controls" aria-label="캐릭터 조작">
           <button id="play" class="primary" disabled>코스 재생</button>
           <button id="manual" disabled>직접 걷기</button>
-          <label>조작<select id="player"><option value="woman">여성</option><option value="man">남성</option></select></label>
-          <button id="left" disabled aria-label="왼쪽으로 걷기">←</button>
+          <button id="left" disabled aria-label="왼쪽 방향">←</button>
           <button id="back" disabled aria-label="뒤로 걷기">↓</button>
           <button id="forward" disabled aria-label="앞으로 걷기">↑</button>
-          <button id="right" disabled aria-label="오른쪽으로 걷기">→</button>
-          <span id="progress">방향키 또는 WASD</span>
+          <button id="right" disabled aria-label="오른쪽 방향">→</button>
+          <span id="progress">방향키 또는 WASD</span><span id="walk-status" role="status"></span>
         </div>
       </section>
       <aside>

@@ -39,11 +39,23 @@ export function closestRouteDistance(path, position) {
 const panoramaRadius = 25;
 const locationUpdateDistance = 12;
 
+export function linkInDirection(links, heading, tolerance = 65) {
+  let best = null;
+  for (const link of links || []) {
+    if (!link.pano || !Number.isFinite(link.heading)) continue;
+    const difference = Math.abs(((link.heading - heading + 540) % 360) - 180);
+    if (difference < tolerance) {
+      best = link;
+      tolerance = difference;
+    }
+  }
+  return best;
+}
+
 export class StreetScene {
-  constructor(api, background, streetView, label, onViewChange) {
+  constructor(api, background, streetView, label) {
     this.label = label;
     this.element = streetView;
-    this.onViewChange = onViewChange;
     this.satellite = new api.Map(background, {
       center: SEOUL, zoom: 19, mapTypeId: 'hybrid',
       gestureHandling: 'none', keyboardShortcuts: false, disableDefaultUI: true,
@@ -56,6 +68,7 @@ export class StreetScene {
     this.service = new api.StreetViewService();
     this.outdoor = api.StreetViewSource.OUTDOOR;
     this.preferSatellite = false;
+    this.revision = 0;
     this.panorama.addListener('status_changed', () => {
       if (this.panorama.getStatus() !== 'OK') this.showSatellite();
       else if (this.panorama.getVisible()) this.showPanorama();
@@ -67,30 +80,51 @@ export class StreetScene {
     if (this.panorama.getVisible()) this.panorama.setVisible(false);
     this.element.removeAttribute('data-visible');
     this.label.textContent = '실제 위성 지도';
-    this.onViewChange();
   }
 
   showPanorama() {
     this.element.setAttribute('data-visible', '');
-    this.label.textContent = '실제 거리뷰 · 촬영 위치 기준';
-    this.onViewChange();
+    this.label.textContent = 'Google 거리뷰 · 1인칭';
   }
 
   setSatellitePreference(enabled) {
     this.preferSatellite = enabled;
+    this.revision++;
     if (enabled) this.showSatellite();
     else {
       this.requestPosition = null;
-      if (this.position) this.update(this.position, this.heading);
+      if (this.position) this.update(this.position, this.heading, this.manual);
     }
   }
 
-  update(position, heading) {
+  stopWalking() {
+    if (!this.manual) return;
+    this.manual = false;
+    this.requestPosition = null;
+    this.revision++;
+  }
+
+  get isStreetView() {
+    return this.element.hasAttribute('data-visible');
+  }
+
+  look(heading) {
+    this.heading = heading;
+    if (this.isStreetView) this.panorama.setPov({ heading, pitch: this.panorama.getPov().pitch });
+  }
+
+  currentHeading() {
+    return this.isStreetView ? this.panorama.getPov().heading : this.heading;
+  }
+
+  update(position, heading, manual = false) {
+    if (manual !== this.manual) this.revision++;
+    this.manual = manual;
     this.position = position;
     this.heading = heading;
     this.satellite.setCenter(position);
-    if (this.preferSatellite) return;
-    if (this.capture && meters(position, this.capture) <= panoramaRadius && this.panorama.getVisible()) {
+    if (this.preferSatellite || (manual && this.isStreetView)) return;
+    if (this.capture && meters(position, this.capture) <= panoramaRadius && this.isStreetView) {
       this.panorama.setPov({ heading, pitch: 0 });
     } else if (this.panorama.getVisible()) {
       this.showSatellite();
@@ -100,90 +134,71 @@ export class StreetScene {
     void this.lookup(position);
   }
 
+  displayCapture(data, heading) {
+    this.capture = data.location.latLng.toJSON();
+    this.links = data.links;
+    const changed = this.panorama.getPano() !== data.location.pano;
+    if (changed) this.panorama.setPano(data.location.pano);
+    this.panorama.setPov({ heading, pitch: 0 });
+    this.panorama.setVisible(true);
+    if (this.panorama.getStatus() === 'OK') this.showPanorama();
+  }
+
+  availableLinks() {
+    return this.links || this.panorama.getLinks();
+  }
+
+  async step(direction, onArrival) {
+    if (this.pending || !this.isStreetView) return null;
+    const heading = this.currentHeading();
+    const link = linkInDirection(this.availableLinks(), (heading + (direction < 0 ? 180 : 0)) % 360);
+    if (!link) return false;
+    const revision = this.revision;
+    this.pending = true;
+    try {
+      const { data } = await this.service.getPanorama({ pano: link.pano });
+      if (revision !== this.revision || !data.location?.latLng) return null;
+      const next = data.location.latLng.toJSON();
+      const view = this.currentHeading();
+      this.displayCapture(data, view);
+      this.requestPosition = next;
+      onArrival(next, view);
+      return true;
+    } catch {
+      return revision === this.revision ? false : null;
+    } finally {
+      this.pending = false;
+      if (revision !== this.revision && !this.preferSatellite) {
+        this.update(this.position, this.heading, this.manual);
+      }
+    }
+  }
+
   async lookup(position) {
     this.pending = true;
     this.requestPosition = position;
+    const revision = this.revision;
     try {
       const { data } = await this.service.getPanorama({
         location: position, radius: panoramaRadius, sources: [this.outdoor],
       });
-      if (this.preferSatellite) return;
+      if (this.preferSatellite || revision !== this.revision) return;
       const capture = data.location?.latLng?.toJSON();
       if (!capture || meters(this.position, capture) > panoramaRadius) {
         this.showSatellite();
         return;
       }
-      this.capture = capture;
-      if (this.panorama.getPano() !== data.location.pano) {
-        this.showSatellite();
-        this.panorama.setPano(data.location.pano);
-      }
-      this.panorama.setPov({ heading: this.heading, pitch: 0 });
-      this.panorama.setVisible(true);
-      if (this.panorama.getStatus() === 'OK') this.showPanorama();
+      const heading = this.manual ? linkInDirection(data.links, this.heading, 181)?.heading ?? this.heading : this.heading;
+      this.displayCapture(data, heading);
+      if (this.manual) this.onManualCapture?.(capture, heading);
     } catch {
-      this.showSatellite();
+      if (revision === this.revision) this.showSatellite();
     } finally {
       this.pending = false;
-      if (!this.preferSatellite && meters(position, this.position) >= locationUpdateDistance) void this.lookup(this.position);
+      if (!this.preferSatellite && (revision !== this.revision || meters(position, this.position) >= locationUpdateDistance)) {
+        this.requestPosition = null;
+        this.update(this.position, this.heading, this.manual);
+      }
     }
   }
-}
-
-function avatar(ctx, x, y, stride, woman, selected) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.fillStyle = '#221c3c80';
-  ctx.beginPath();
-  ctx.ellipse(0, 0, 22, 7, 0, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.lineCap = 'round';
-  for (const side of [-1, 1]) {
-    ctx.strokeStyle = woman ? '#69558a' : '#323553';
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.moveTo(side * 7, -29);
-    ctx.lineTo(side * 9, -7 - stride * side);
-    ctx.stroke();
-    ctx.strokeStyle = '#f5dfe0';
-    ctx.lineWidth = 8;
-    ctx.beginPath();
-    ctx.moveTo(side * 10, -5 - stride * side);
-    ctx.lineTo(side * 14, -4 - stride * side);
-    ctx.stroke();
-  }
-  const coat = ctx.createLinearGradient(-17, 0, 16, 0);
-  coat.addColorStop(0, woman ? '#db9cd8' : '#a6afd9');
-  coat.addColorStop(1, woman ? '#8d5e9f' : '#5c6899');
-  ctx.fillStyle = coat;
-  ctx.beginPath();
-  ctx.roundRect(-17, -66, 34, 41, [12, 12, 7, 7]);
-  ctx.fill();
-  ctx.fillStyle = '#e0a890';
-  ctx.fillRect(-5, -71, 10, 8);
-  ctx.fillStyle = woman ? '#362537' : '#302334';
-  ctx.beginPath();
-  ctx.roundRect(-13, -93, 26, woman ? 33 : 23, [12, 12, 6, 6]);
-  ctx.fill();
-  ctx.fillStyle = selected ? '#f4ceff' : '#efd7ba';
-  ctx.beginPath();
-  ctx.arc(0, -102, 3, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-export function drawCharacters(canvas, step, walking, player, aerial) {
-  const width = canvas.clientWidth;
-  const height = canvas.clientHeight;
-  if (!width || !height) return;
-  if (canvas.width !== width || canvas.height !== height) {
-    canvas.width = width;
-    canvas.height = height;
-  }
-  const ctx = canvas.getContext('2d');
-  ctx.clearRect(0, 0, width, height);
-  const stride = walking ? Math.sin(step * 1.4) * 5 : 0;
-  const y = height * (aerial ? .56 : .78);
-  avatar(ctx, width / 2 - 26, y, stride, true, player === 'woman');
-  avatar(ctx, width / 2 + 26, y, -stride, false, player === 'man');
 }
