@@ -1,15 +1,10 @@
 {
-  "name": "seoul-dating",
+  "name": "our-seoul",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=22"
-  },
+  "engines": { "node": ">=22" },
   "scripts": {
-    "start": "node --env-file-if-exists=.env server.mjs",
+    "start": "node server.mjs",
     "test": "node --test"
-  },
-  "dependencies": {
-    "three": "0.187.0"
   }
 }

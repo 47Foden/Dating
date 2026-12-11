@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { chronological, cleanVisits, moveVisit, seoulToday, toggleVisit, validDate } from './journal.js';
+import { filmPlan } from './film.js';
+
+test('방문일은 서울 날짜를 기준으로 기본 설정되고 유효한 날짜만 인정한다', ()=>{
+  assert.equal(seoulToday(new Date('2026-12-11T15:01:00Z')),'2026-12-12');
+  assert.equal(validDate('2024-02-29'),true);
+  assert.equal(validDate('2026-02-29'),false);
+  assert.equal(validDate('2026-13-01'),false);
+});
+
+test('같은 장소를 다른 날에 남길 수 있고 해당 날짜의 체크만 해제한다', ()=>{
+  const first=toggleVisit([],'namsan','2026-12-04');
+  const visits=toggleVisit(first,'namsan','2026-12-07');
+  assert.equal(visits.length,2);
+  assert.deepEqual(toggleVisit(visits,'namsan','2026-12-07'),first);
+  assert.deepEqual(cleanVisits([...visits,visits[0],{id:'unknown',date:'2026-12-04'}]),visits);
+});
+
+test('영상은 날짜순이며 같은 날의 사용자 지정 방문 순서를 따른다', ()=>{
+  const visits=[
+    {id:'ddp',date:'2026-12-10'},
+    {id:'namsan',date:'2026-12-02'},
+    {id:'gyeongbokgung',date:'2026-12-10'},
+  ];
+  const moved=moveVisit(visits,'gyeongbokgung','2026-12-10',-1);
+  assert.deepEqual(filmPlan(chronological(moved)).clips.map(clip=>clip.place.id),
+    ['namsan','gyeongbokgung','ddp']);
+  assert.deepEqual(visits.map(visit=>visit.id),['ddp','namsan','gyeongbokgung']);
+});

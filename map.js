@@ -1,0 +1,167 @@
+import { landmarks } from './landmarks.js';
+
+const ratio = Math.cos(37.55 * Math.PI / 180);
+const home = { lat: 37.549, lng: 127.015, zoom: 1 };
+const districts = [
+  ['종로구',37.594,126.977],['서대문구',37.571,126.926],['마포구',37.549,126.908],
+  ['중구',37.562,127.000],['성동구',37.559,127.043],['광진구',37.55,127.087],
+  ['용산구',37.534,126.982],['영등포구',37.514,126.901],['동작구',37.495,126.951],
+  ['서초구',37.487,127.009],['강남구',37.500,127.048],['송파구',37.495,127.111],
+  ['한강',37.532,126.922],
+];
+
+export class SeoulMap {
+  constructor(container, canvas, markers, onSelect, report) {
+    this.container=container;
+    this.canvas=canvas;
+    this.context=canvas.getContext('2d');
+    this.camera={...home};
+    this.markers=new Map();
+    this.visited=new Set();
+    this.route=[];
+    for (const [index,place] of landmarks.entries()) {
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='map-pin';
+      button.title=place.name;
+      button.textContent=String(index+1);
+      button.setAttribute('aria-label',place.name);
+      button.addEventListener('click',()=>onSelect(place.id,true));
+      markers.append(button);
+      this.markers.set(place.id,button);
+    }
+    fetch('/assets/seoul-map.json').then(response=>{
+      if (!response.ok) throw new Error();
+      return response.json();
+    }).then(data=>{this.geometry=data;this.render();})
+      .catch(()=>report('지도 배경을 불러오지 못했습니다. 랜드마크 목록에서 기록할 수 있습니다.'));
+    new ResizeObserver(()=>this.render()).observe(container);
+    this.installDrag();
+  }
+
+  installDrag() {
+    let drag;
+    const target=this.canvas;
+    target.addEventListener('pointerdown',event=>{
+      if (event.button!==0) return;
+      target.setPointerCapture(event.pointerId);
+      drag={x:event.clientX,y:event.clientY,...this.camera};
+      target.classList.add('dragging');
+    });
+    target.addEventListener('pointermove',event=>{
+      if (!drag) return;
+      this.camera.lng=clamp(drag.lng-(event.clientX-drag.x)/(this.scale*ratio),126.75,127.19);
+      this.camera.lat=clamp(drag.lat+(event.clientY-drag.y)/this.scale,37.41,37.70);
+      this.render();
+    });
+    target.addEventListener('lostpointercapture',()=>{
+      drag=null;
+      target.classList.remove('dragging');
+    });
+  }
+
+  zoom(factor) {
+    this.camera.zoom=clamp(this.camera.zoom*factor,.72,5);
+    this.render();
+  }
+
+  reset() {
+    this.camera={...home};
+    this.render();
+  }
+
+  focus(place) {
+    this.camera={lat:place.lat,lng:place.lng,zoom:Math.max(this.camera.zoom,1.32)};
+    this.render();
+  }
+
+  setState(selected, visited, route) {
+    this.selected=selected;
+    this.visited=visited;
+    this.route=route;
+    this.render();
+  }
+
+  project(lng,lat) {
+    return [
+      this.width/2+(lng-this.camera.lng)*this.scale*ratio,
+      this.height/2-(lat-this.camera.lat)*this.scale,
+    ];
+  }
+
+  drawLayer(lines, fill, color, width) {
+    const ctx=this.context;
+    ctx.beginPath();
+    for (const line of lines) {
+      const a=this.project(126+line[0]/1e5,37+line[1]/1e5);
+      ctx.moveTo(...a);
+      for (let i=2;i<line.length;i+=2) ctx.lineTo(...this.project(126+line[i]/1e5,37+line[i+1]/1e5));
+      if (fill) ctx.closePath();
+    }
+    if (fill) {
+      ctx.fillStyle=color;
+      ctx.fill();
+    } else {
+      ctx.lineWidth=width;
+      ctx.strokeStyle=color;
+      ctx.stroke();
+    }
+  }
+
+  render() {
+    this.width=this.container.clientWidth;
+    this.height=this.container.clientHeight;
+    if (!this.width || !this.height) return;
+    const dpr=Math.min(devicePixelRatio,1.65);
+    const w=Math.round(this.width*dpr), h=Math.round(this.height*dpr);
+    if (this.canvas.width!==w || this.canvas.height!==h) {
+      this.canvas.width=w;
+      this.canvas.height=h;
+    }
+    const ctx=this.context;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    this.scale=Math.min(this.width/.178,this.height/.111)*this.camera.zoom;
+    ctx.fillStyle='#ece9f3';
+    ctx.fillRect(0,0,this.width,this.height);
+    ctx.lineJoin=ctx.lineCap='round';
+    if (this.geometry) {
+      this.drawLayer(this.geometry.parks,true,'#e0e6dd');
+      this.drawLayer(this.geometry.roads,false,'#f9f7fc',this.camera.zoom>.9 ? 1.7 : 1);
+      this.drawLayer(this.geometry.water,true,'#c3cede');
+      this.drawLayer(this.geometry.streams,false,'#bdcddd',1.9);
+    }
+    ctx.textAlign='center';
+    ctx.font='600 11px system-ui';
+    for (const [name,lat,lng] of districts) {
+      const [x,y]=this.project(lng,lat);
+      ctx.fillStyle=name==='한강'?'#6b809a':'#807995';
+      ctx.fillText(name,x,y);
+    }
+    if (this.route.length>1) {
+      ctx.beginPath();
+      for (const [i,place] of this.route.entries()) {
+        const [x,y]=this.project(place.lng,place.lat);
+        if (i) ctx.lineTo(x,y); else ctx.moveTo(x,y);
+      }
+      ctx.setLineDash([4,5]);
+      ctx.strokeStyle='#8062a5';
+      ctx.lineWidth=2.25;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    for (const [index,place] of landmarks.entries()) {
+      const pin=this.markers.get(place.id);
+      const [x,y]=this.project(place.lng,place.lat);
+      pin.hidden=x<13 || x>this.width-13 || y<13 || y>this.height-13;
+      pin.style.left=x+'px';
+      pin.style.top=y+'px';
+      const checked=this.visited.has(place.id);
+      pin.classList.toggle('checked',checked);
+      pin.classList.toggle('active',place.id===this.selected);
+      pin.setAttribute('aria-pressed',String(place.id===this.selected));
+      pin.textContent=checked?'✓':String(index+1);
+    }
+  }
+}
+
+const clamp=(value,min,max)=>Math.min(max,Math.max(min,value));

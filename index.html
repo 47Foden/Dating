@@ -3,69 +3,67 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>서울, 둘이서</title>
+  <meta name="theme-color" content="#f7f5fa">
+  <title>우리의 서울 — 데이트 아카이브</title>
   <link rel="stylesheet" href="/style.css">
-  <script type="importmap">{"imports":{"three":"/three.module.js"}}</script>
   <script type="module" src="/app.js"></script>
 </head>
 <body>
-<header class="top"><a href="/" class="brand"><span>✦</span> 서울, 둘이서</a><span class="top-label">서울 데이트 코스</span></header>
+<header class="site-header">
+  <a href="/" class="brand"><span class="brand-icon" aria-hidden="true">✦</span>우리의 서울</a>
+  <nav aria-label="페이지 이동"><a class="nav-active" href="#map-heading">서울 지도</a><a href="#timeline-heading">데이트 타임라인</a></nav>
+</header>
+
 <main>
-  <section class="hero">
-    <div class="intro"><h1>서울, 둘이서<br><em>걸어볼까요?</em></h1><p>오늘 가고 싶은 동네를 고르고, 두 인물과 함께 서울의 골목을 걸어보세요.</p></div>
-    <span class="landmark">⌖ 남산 · N서울타워</span>
+  <section class="intro" aria-labelledby="page-title">
+    <div><h1 id="page-title">우리가 함께 본 <em>서울</em></h1>
+    <p>함께 다녀온 곳을 지도에 남기고, 둘의 서울을 영상으로 모아보세요.</p></div>
+    <dl class="stats"><div><dt>다녀온 곳</dt><dd id="place-count">0<span>곳</span></dd></div><div><dt>데이트한 날</dt><dd id="date-count">0<span>일</span></dd></div></dl>
   </section>
-  <section class="planner" aria-labelledby="plan-title">
-    <h2 id="plan-title">오늘의 데이트</h2>
-    <form id="search">
-      <label>서울 출발지<input name="start" required value="홍대입구역" maxlength="100"></label>
-      <label>데이트할 동네<select name="district" id="district" required></select></label>
-      <label>예상 총 시간<select name="duration"><option value="120">2시간</option><option value="180" selected>3시간</option><option value="240">4시간</option><option value="360">6시간</option></select></label>
-      <label>출발 시각 (서울)<input name="departure" type="datetime-local" required></label>
-      <label>메뉴<select name="menu"><option value="">상관없음</option><option>한식</option><option>일식</option><option>양식</option><option>중식</option><option>채식</option></select></label>
-      <label>분위기<select name="mood"><option value="">상관없음</option><option value="active">활동적인</option><option value="calm">차분한</option></select></label>
-      <button class="primary" disabled>코스 추천 <span aria-hidden="true">↗</span></button>
-      <label class="custom-stops">직접 정한 방문지 <input name="stops" maxlength="200" placeholder="선택 · 쉼표로 구분 (예: 경의선숲길, 플러피 연남)"></label>
-    </form>
-    <div class="planner-actions"><button type="button" id="demo" disabled>연남동 3D 체험</button><p id="status" role="status">3D 서울을 준비하는 중…</p></div>
+
+  <div class="workspace">
+    <section class="map-panel" aria-labelledby="map-heading">
+      <div class="panel-heading"><div><h2 id="map-heading" tabindex="-1">서울 지도</h2><p>지도 핀을 눌러 방문한 곳을 기록하세요.</p></div><span class="legend"><i aria-hidden="true"></i> 방문 기록</span></div>
+      <div class="map" id="map">
+        <canvas id="basemap" aria-label="서울 도로와 한강 지도. 드래그로 지도를 움직일 수 있습니다."></canvas>
+        <div id="markers"></div>
+        <div class="zoom"><button id="zoom-in" type="button" aria-label="지도 확대">+</button><button id="zoom-out" type="button" aria-label="지도 축소">−</button><button id="reset-map" type="button" aria-label="지도 초기 위치">⌖</button></div>
+        <article class="map-focus" id="map-focus"></article>
+        <a class="attribution" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
+      </div>
+    </section>
+
+    <section class="places-panel" aria-labelledby="places-heading">
+      <div class="panel-heading"><div><h2 id="places-heading">랜드마크</h2><p id="catalog-count"></p></div></div>
+      <div class="place-controls">
+        <label for="visit-date">방문 날짜</label><input id="visit-date" type="date" required>
+        <label class="sr-only" for="search-place">랜드마크 검색</label><input id="search-place" type="search" placeholder="랜드마크 이름 검색">
+      </div>
+      <ul id="place-list" class="place-list"></ul>
+    </section>
+  </div>
+
+  <section class="timeline-panel" aria-labelledby="timeline-heading">
+    <div class="panel-heading"><div><h2 id="timeline-heading" tabindex="-1">데이트 타임라인</h2><p>오래된 날짜부터 재생해요. 같은 날의 방문 순서는 화살표로 바꿀 수 있어요.</p></div>
+    <button class="primary" id="open-export" type="button" disabled><span aria-hidden="true">▷</span> 타임라인 영상 제작하기</button></div>
+    <div id="timeline"></div>
   </section>
-  <section id="experience" class="experience" aria-label="가상 서울 체험" hidden>
-    <div class="layout">
-      <section class="scene" aria-label="서울 3D 데이트 코스">
-        <div id="city" class="scene-imagery"></div>
-        <div id="weather-effect" aria-hidden="true"></div>
-        <div class="scene-label"><strong id="scene-district"></strong><span id="scene-source"></span><span id="forecast"></span></div>
-        <div class="minimap"><canvas id="map" width="220" height="150" aria-label="현재 위치와 코스 미니맵"></canvas><span>미니맵</span></div>
-        <div class="nearby"><button id="near-place" hidden></button><button id="board" hidden></button><button id="rest" hidden></button></div>
-        <div id="travel" class="travel" hidden role="status"><div class="rail-scene" aria-hidden="true"><i></i><i></i><i></i></div><strong id="travel-label"></strong></div>
-        <div class="controls" aria-label="캐릭터 조작">
-          <button id="play" class="primary" disabled>코스 재생</button>
-          <button id="manual" disabled>직접 걷기</button>
-          <button id="left" disabled aria-label="왼쪽 방향">←</button>
-          <button id="back" disabled aria-label="뒤로 걷기">↓</button>
-          <button id="forward" disabled aria-label="앞으로 걷기">↑</button>
-          <button id="right" disabled aria-label="오른쪽 방향">→</button>
-          <span id="progress">방향키 또는 WASD</span><span id="walk-status" role="status"></span>
-        </div>
-      </section>
-      <aside>
-        <h2>추천 코스</h2>
-        <p id="reason"></p>
-        <ol id="stops"></ol>
-        <article id="arrival" hidden aria-live="polite"></article>
-      </aside>
-    </div>
-    <p id="route-credit">3D 지도 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap 기여자</a> · <a href="https://www.openstreetmap.org/fixthemap">지도 수정</a></p>
-  </section>
+  <p role="status" id="notice" class="notice"></p>
 </main>
-<dialog id="subway">
-  <form id="ride">
-    <h2>지하철 타기</h2>
-    <p id="station"></p>
-    <label>서울 내 목적지<input name="destination" required maxlength="100" placeholder="예: 서울역"></label>
-    <p id="ride-status" role="status"></p>
-    <div class="actions"><button type="button" id="skip">계속 걷기</button><button class="primary" type="submit">지하철 타기</button></div>
-  </form>
+
+<dialog id="film-dialog" aria-labelledby="film-heading">
+  <div class="film-header"><div><h2 id="film-heading">우리의 서울 · 데이트 필름</h2><p id="film-description"></p></div><button id="close-film" class="icon-button" type="button" aria-label="영상 창 닫기">×</button></div>
+  <div class="film-body">
+    <canvas id="film-canvas" width="1080" height="1920" aria-label="세로형 3D ASCII 타임라인 영상 미리보기"></canvas>
+    <video id="film-video" playsinline controls hidden aria-label="완성된 타임라인 영상"></video>
+    <div class="film-controls">
+      <p id="film-status" role="status"></p>
+      <progress id="film-progress" max="1" value="0" hidden></progress>
+      <button class="primary" id="render-film" type="button">영상 제작하기</button>
+      <button id="cancel-film" type="button" hidden>제작 중단</button>
+      <a id="download-film" class="primary" download hidden>영상 다운로드</a>
+    </div>
+  </div>
 </dialog>
 </body>
 </html>
