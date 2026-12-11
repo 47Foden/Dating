@@ -121,20 +121,23 @@ export class SeoulMap {
     const ctx=this.context;
     ctx.setTransform(dpr,0,0,dpr,0,0);
     this.scale=Math.min(this.width/.178,this.height/.111)*this.camera.zoom;
-    ctx.fillStyle='#ece9f3';
+    const sky=ctx.createRadialGradient(this.width*.54,this.height*.42,25,this.width*.53,this.height*.52,this.width*.74);
+    sky.addColorStop(0,'#294357');
+    sky.addColorStop(1,'#131e32');
+    ctx.fillStyle=sky;
     ctx.fillRect(0,0,this.width,this.height);
     ctx.lineJoin=ctx.lineCap='round';
     if (this.geometry) {
-      this.drawLayer(this.geometry.parks,true,'#e0e6dd');
-      this.drawLayer(this.geometry.roads,false,'#f9f7fc',this.camera.zoom>.9 ? 1.7 : 1);
-      this.drawLayer(this.geometry.water,true,'#c3cede');
-      this.drawLayer(this.geometry.streams,false,'#bdcddd',1.9);
+      this.drawLayer(this.geometry.parks,true,'#28483f');
+      this.drawLayer(this.geometry.roads,false,'#536c80',this.camera.zoom>.9 ? 1.7 : 1);
+      this.drawLayer(this.geometry.water,true,'#263f67');
+      this.drawLayer(this.geometry.streams,false,'#435d89',1.9);
     }
     ctx.textAlign='center';
     ctx.font='600 11px system-ui';
     for (const [name,lat,lng] of districts) {
       const [x,y]=this.project(lng,lat);
-      ctx.fillStyle=name==='한강'?'#6b809a':'#807995';
+      ctx.fillStyle=name==='한강'?'#8ca8cb':'#a3b6ca';
       ctx.fillText(name,x,y);
     }
     if (this.route.length>1) {
@@ -144,7 +147,7 @@ export class SeoulMap {
         if (i) ctx.lineTo(x,y); else ctx.moveTo(x,y);
       }
       ctx.setLineDash([4,5]);
-      ctx.strokeStyle='#8062a5';
+      ctx.strokeStyle='#bcd6f5';
       ctx.lineWidth=2.25;
       ctx.stroke();
       ctx.setLineDash([]);

@@ -4,242 +4,275 @@ import { landmarkImage } from './models.js';
 import { SeoulMap } from './map.js';
 import { filmPlan, recordFilm, SeoulFilm } from './film.js';
 
-const $=id=>document.getElementById(id);
-const dateField=$('visit-date');
-dateField.value=seoulToday();
-let visits=[];
-let selected=landmarks[0].id;
-let messageTimer, film, controller, objectURL;
-const images=new Map();
-const rows=new Map();
-const dialog=$('film-dialog');
+const $ = id => document.getElementById(id);
+const dateField = $('visit-date');
+const today = seoulToday();
+const dialog = $('film-dialog');
+const video = $('film-video');
+const images = new Map();
+let visits = [];
+let selected = null;
+let returnFocus, messageTimer, film, controller, objectURL;
 
 function notice(message) {
-  $('notice').textContent=message;
+  $('notice').textContent = message;
   clearTimeout(messageTimer);
-  messageTimer=setTimeout(()=>$('notice').textContent='',4500);
+  messageTimer = setTimeout(() => $('notice').textContent = '', 4300);
 }
 try {
-  visits=cleanVisits(JSON.parse(localStorage.getItem(storageKey) || '[]'));
+  visits = cleanVisits(JSON.parse(localStorage.getItem(storageKey) || '[]'));
 } catch {
   notice('저장한 방문 기록을 읽지 못했습니다.');
 }
 
 function element(tag, text, className) {
-  const node=document.createElement(tag);
-  if (text) node.textContent=text;
-  if (className) node.className=className;
+  const node = document.createElement(tag);
+  if (text) node.textContent = text;
+  if (className) node.className = className;
   return node;
 }
 
-function imageFor(place, className) {
-  if (!images.has(place.id)) images.set(place.id,landmarkImage(place,144));
-  const image=element('img','',className);
-  image.src=images.get(place.id);
-  image.alt='';
-  image.draggable=false;
+function imageURL(place) {
+  if (!images.has(place.id)) images.set(place.id, landmarkImage(place, 144));
+  return images.get(place.id);
+}
+
+function thumbnail(place) {
+  const image = element('img');
+  image.src = imageURL(place);
+  image.alt = '';
+  image.draggable = false;
   return image;
 }
 
-const map=new SeoulMap($('map'),$('basemap'),$('markers'),selectPlace,notice);
-$('zoom-in').onclick=()=>map.zoom(1.35);
-$('zoom-out').onclick=()=>map.zoom(1/1.35);
-$('reset-map').onclick=()=>map.reset();
-
-function selectedDay() {
-  return visits.filter(visit=>visit.date===dateField.value);
+for (let i = 0; i < 25; i++) {
+  const flake = element('span', ['❄︎', '✦', '·', '⋆'][i % 4]);
+  flake.style.setProperty('--x', (i * 43 % 101) + '%');
+  flake.style.setProperty('--static-y', (i * 29 % 101) + '%');
+  flake.style.setProperty('--size', (i % 5 === 0 ? 16 : i % 3 === 0 ? 11 : 8) + 'px');
+  flake.style.setProperty('--opacity', String(.18 + i % 6 * .075));
+  flake.style.setProperty('--speed', (9 + i * 7 % 13) + 's');
+  flake.style.setProperty('--delay', -(i * 11 % 25) + 's');
+  $('snow').append(flake);
 }
 
-function selectPlace(id, fromPin=false) {
-  selected=id;
-  if (!fromPin) map.focus(landmarkById.get(id));
-  refresh();
+dateField.value = today;
+const map = new SeoulMap($('map'), $('basemap'), $('markers'), selectPlace, notice);
+$('zoom-in').onclick = () => map.zoom(1.35);
+$('zoom-out').onclick = () => map.zoom(1 / 1.35);
+$('reset-map').onclick = () => map.reset();
+
+function selectPlace(id, fromPin = false, date) {
+  selected = id;
+  returnFocus = document.activeElement;
+  const place = landmarkById.get(id);
+  const last = visits.filter(visit => visit.id === id).map(visit => visit.date).sort().at(-1);
+  dateField.value = date || last || today;
+  $('visit-image').src = imageURL(place);
+  $('visit-name').textContent = place.name;
+  $('visit-district').textContent = place.district + ' · ' + place.category;
+  $('map-focus').hidden = false;
+  $('map-search').open = false;
+  if (!fromPin) map.focus(place);
+  refreshMap();
+  dateField.focus({ preventScroll: true });
 }
+
+function closePlace() {
+  selected = null;
+  $('map-focus').hidden = true;
+  refreshMap();
+  if (returnFocus?.isConnected && !returnFocus.closest('details:not([open])')) returnFocus.focus({ preventScroll: true });
+  else $('map-search').querySelector('summary').focus();
+}
+
+$('close-place').onclick = closePlace;
+$('map-focus').addEventListener('keydown', event => {
+  if (event.key === 'Escape') closePlace();
+});
 
 function setVisits(next) {
   try {
-    localStorage.setItem(storageKey,JSON.stringify(next));
+    localStorage.setItem(storageKey, JSON.stringify(next));
   } catch {
     notice('이 브라우저에 저장할 수 없습니다. 저장 공간과 브라우저 설정을 확인해 주세요.');
     return false;
   }
-  visits=next;
+  visits = next;
   refresh();
   return true;
 }
 
-function recordPlace(place) {
-  const checked=selectedDay().some(visit=>visit.id===place.id);
-  if (!validDate(dateField.value)) {
-    dateField.reportValidity();
-    dateField.focus();
-    return;
-  }
-  selected=place.id;
-  if (setVisits(toggleVisit(visits,place.id,dateField.value))) {
-    notice(checked ? '방문 기록을 해제했습니다.' : '방문 기록을 저장했습니다.');
-  }
+function isRecorded() {
+  return visits.some(visit => visit.id === selected && visit.date === dateField.value);
 }
 
+$('visit-form').onsubmit = event => {
+  event.preventDefault();
+  if (!selected || !validDate(dateField.value) || isRecorded()) return;
+  if (setVisits(toggleVisit(visits, selected, dateField.value))) {
+    $('remove-visit').focus({ preventScroll: true });
+  }
+};
+$('remove-visit').onclick = () => {
+  if (selected && isRecorded()) setVisits(toggleVisit(visits, selected, dateField.value));
+  dateField.focus({ preventScroll: true });
+};
+
+const results = new Map();
 for (const place of landmarks) {
-  const item=element('li','','place-row');
-  const select=element('button','','place-select');
-  select.type='button';
-  select.addEventListener('click',()=>selectPlace(place.id));
-  const heading=element('span');
-  heading.append(element('b',place.name),element('small',place.district+' · '+place.category));
-  select.append(imageFor(place,'thumb'),heading);
-  const check=element('button','','visit-button');
-  check.type='button';
-  check.addEventListener('click',()=>recordPlace(place));
-  item.append(select,check);
+  const item = element('li');
+  const button = element('button', '', 'search-result');
+  button.type = 'button';
+  button.append(thumbnail(place), element('span', place.name));
+  button.onclick = () => selectPlace(place.id);
+  item.append(button);
   $('place-list').append(item);
-  rows.set(place.id,{item,check});
+  results.set(place.id, item);
 }
-$('catalog-count').textContent='서울의 랜드마크 '+landmarks.length+'곳';
-
-function checkLabel(button, place, checked) {
-  button.textContent=checked?'✓ 방문함':'+ 방문';
-  button.setAttribute('aria-label',place.name+(checked?' 방문 해제':' 방문 기록'));
-  button.setAttribute('aria-pressed',String(checked));
+const noResults = element('li', '검색 결과가 없습니다.', 'search-empty');
+$('place-list').append(noResults);
+function filterPlaces() {
+  const query = $('search-place').value.toLowerCase().trim().replaceAll(' ', '');
+  let count = 0;
+  for (const place of landmarks) {
+    const item = results.get(place.id);
+    item.hidden = ![place.name, place.en, place.district, place.category]
+      .join('/').toLowerCase().replaceAll(' ', '').includes(query);
+    if (!item.hidden) count++;
+  }
+  noResults.hidden = count > 0;
 }
-
-function focusCard(place, checked) {
-  const panel=$('map-focus');
-  const stillFocused=panel.contains(document.activeElement);
-  const heading=element('div');
-  heading.append(element('h3',place.name),element('p',place.district+' · '+place.category));
-  const check=element('button','','visit-button');
-  check.type='button';
-  checkLabel(check,place,checked);
-  check.onclick=()=>recordPlace(place);
-  panel.replaceChildren(imageFor(place,'thumb'),heading,check);
-  if (stillFocused) check.focus({preventScroll:true});
-}
+$('search-place').addEventListener('input', filterPlaces);
+filterPlaces();
 
 function renderTimeline(days) {
-  const container=$('timeline');
+  const container = $('timeline');
   container.replaceChildren();
   if (!days.length) {
-    container.append(element('p','방문한 날짜를 고르고 랜드마크에 첫 체크를 남겨보세요.','empty'));
+    container.append(element('p', '아직 방문 기록이 없어요. 지도에서 다녀온 장소를 골라보세요.', 'empty'));
     return;
   }
   for (const { date, places } of days) {
-    const section=element('section','','timeline-group');
-    const time=element('time',date.replaceAll('-','.'));
-    time.dateTime=date;
-    const list=element('ol','','day-places');
-    for (const [i,place] of places.entries()) {
-      const item=element('li');
-      item.append(element('span',`${i+1}. ${place.name}`));
+    const section = element('section', '', 'timeline-group');
+    const time = element('time', date.replaceAll('-', '.'));
+    time.dateTime = date;
+    const list = element('ol', '', 'day-places');
+    for (const [i, place] of places.entries()) {
+      const item = element('li');
+      const location = element('button', '', 'day-location');
+      location.type = 'button';
+      location.append(thumbnail(place), element('span', `${i + 1}. ${place.name}`));
+      location.onclick = () => selectPlace(place.id, false, date);
+      const sequence = element('div', '', 'sequence');
       for (const [sign, label, direction, disabled] of [
-        ['←','앞으로',-1,i===0],['→','뒤로',1,i===places.length-1],
+        ['↑', '앞으로', -1, i === 0], ['↓', '뒤로', 1, i === places.length - 1],
       ]) {
-        const button=element('button',sign);
-        button.type='button';
-        button.disabled=disabled;
-        button.setAttribute('aria-label',`${date} ${place.name} 순서 ${label}`);
-        button.onclick=()=>{
-          setVisits(moveVisit(visits,place.id,date,direction));
-          const controls=[...container.querySelectorAll('button')];
-          controls.find(control=>!control.disabled && control.getAttribute('aria-label')===button.getAttribute('aria-label'))?.focus();
+        const button = element('button', sign);
+        button.type = 'button';
+        button.disabled = disabled;
+        button.setAttribute('aria-label', `${date} ${place.name} 순서 ${label}`);
+        button.onclick = () => {
+          if (setVisits(moveVisit(visits, place.id, date, direction))) {
+            const controls = [...container.querySelectorAll('.sequence button:not(:disabled)')];
+            controls.find(control => control.getAttribute('aria-label') === button.getAttribute('aria-label'))?.focus();
+          }
         };
-        item.append(button);
+        sequence.append(button);
       }
+      item.append(location, sequence);
       list.append(item);
     }
-    section.append(time,list);
+    section.append(time, list);
     container.append(section);
   }
 }
 
-function updateCount(id, count, unit) {
-  $(id).replaceChildren(String(count),element('span',unit));
+function refreshMap() {
+  const day = visits.filter(visit => visit.date === dateField.value);
+  map.setState(selected, new Set(visits.map(visit => visit.id)), day.map(visit => landmarkById.get(visit.id)));
+  const checked = Boolean(selected && isRecorded());
+  $('visit-confirmation').hidden = !checked;
+  $('save-visit').hidden = checked;
+  dateField.max = '9999-12-31';
 }
 
 function refresh() {
-  const day=selectedDay();
-  const checked=new Set(day.map(visit=>visit.id));
-  const all=new Set(visits.map(visit=>visit.id));
-  map.setState(selected,all,day.map(visit=>landmarkById.get(visit.id)));
-  focusCard(landmarkById.get(selected),checked.has(selected));
-  const query=$('search-place').value.toLowerCase().trim();
-  for (const place of landmarks) {
-    const {item,check}=rows.get(place.id);
-    item.hidden=!([place.name,place.en,place.district,place.category].join(' ').toLowerCase().includes(query));
-    item.classList.toggle('selected',selected===place.id);
-    checkLabel(check,place,checked.has(place.id));
-  }
-  const days=chronological(visits);
+  refreshMap();
+  const days = chronological(visits);
   renderTimeline(days);
-  updateCount('place-count',all.size,'곳');
-  updateCount('date-count',days.length,'일');
-  $('open-export').disabled=!visits.length;
+  $('place-count').replaceChildren(String(new Set(visits.map(visit => visit.id)).size), element('span', '곳'));
+  $('date-count').replaceChildren(String(days.length), element('span', '일'));
+  $('open-export').disabled = !visits.length;
 }
 
-dateField.addEventListener('input',refresh);
-$('search-place').addEventListener('input',refresh);
+dateField.addEventListener('input', refreshMap);
 refresh();
 
 function clearFilm() {
-  $('film-video').pause();
-  $('film-video').removeAttribute('src');
-  $('film-video').load();
+  video.pause();
+  video.removeAttribute('src');
+  video.load();
   if (objectURL) URL.revokeObjectURL(objectURL);
-  objectURL=null;
+  objectURL = null;
+  $('download-film').hidden = true;
+  $('download-film').removeAttribute('href');
 }
 
-$('open-export').onclick=()=>{
-  const plan=filmPlan(chronological(visits));
+$('open-export').onclick = () => {
+  if (controller) return;
+  const plan = filmPlan(chronological(visits));
   if (!plan.clips.length) return;
   clearFilm();
-  film=new SeoulFilm($('film-canvas'),plan);
+  film = new SeoulFilm($('film-canvas'), plan);
   film.draw(0);
-  $('film-description').textContent=`랜드마크 ${plan.clips.length}곳 · 약 ${Math.ceil(plan.duration)}초 · 1080×1920`;
-  $('film-status').textContent='영상이 만들어질 때까지 이 탭을 열어두세요.';
-  $('film-canvas').hidden=false;
-  $('film-video').hidden=true;
-  $('download-film').hidden=true;
-  $('render-film').hidden=false;
-  $('film-progress').hidden=true;
+  $('film-description').textContent = `장소 ${plan.clips.length}곳 · ${plan.duration}초 · 1080×1920`;
+  $('film-canvas').hidden = false;
+  video.hidden = true;
+  $('render-film').hidden = true;
+  $('film-progress').hidden = true;
   dialog.showModal();
   $('render-film').click();
 };
 
-$('render-film').onclick=async()=>{
+$('render-film').onclick = async () => {
   if (controller) return;
-  controller=new AbortController();
-  const active=controller;
-  $('render-film').disabled=true;
-  $('cancel-film').hidden=false;
-  $('film-progress').hidden=false;
-  $('film-progress').value=0;
-  $('film-status').textContent='날짜순으로 3D ASCII 장면을 렌더링하고 있습니다.';
+  controller = new AbortController();
+  const active = controller;
+  $('render-film').hidden = true;
+  $('cancel-film').hidden = false;
+  $('film-progress').hidden = false;
+  $('film-progress').value = 0;
+  $('film-status').textContent = '날짜순으로 ASCII 영상을 만들고 있어요. 이 탭을 열어 두세요.';
   try {
-    const result=await recordFilm(film,active.signal,value=>$('film-progress').value=value);
-    objectURL=URL.createObjectURL(result.blob);
-    $('film-video').src=objectURL;
-    $('film-video').hidden=false;
-    $('film-canvas').hidden=true;
-    $('download-film').href=objectURL;
-    $('download-film').download='우리의-서울-데이트-타임라인.'+result.extension;
-    $('download-film').textContent=result.extension.toUpperCase()+' 다운로드';
-    $('download-film').hidden=false;
-    $('render-film').hidden=true;
-    $('film-status').textContent='영상이 완성됐어요. 재생하거나 파일로 저장할 수 있습니다.';
+    const result = await recordFilm(film, active.signal, value => $('film-progress').value = value);
+    objectURL = URL.createObjectURL(result.blob);
+    video.src = objectURL;
+    video.hidden = false;
+    $('film-canvas').hidden = true;
+    $('download-film').href = objectURL;
+    $('download-film').download = '우리의-서울-데이트-타임라인.' + result.extension;
+    $('download-film').textContent = result.extension.toUpperCase() + ' 다운로드';
+    $('film-status').textContent = '완성 영상을 재생하세요. 미리보기가 끝나면 다운로드할 수 있어요.';
+    video.focus({ preventScroll: true });
   } catch (error) {
-    $('film-status').textContent=active.signal.aborted ? '영상 제작을 중단했습니다.' : error.message;
+    $('film-status').textContent = active.signal.aborted ? '영상 제작을 중단했습니다.' : error.message;
+    $('render-film').hidden = false;
   } finally {
-    controller=null;
-    $('render-film').disabled=false;
-    $('cancel-film').hidden=true;
-    $('film-progress').hidden=true;
+    controller = null;
+    $('cancel-film').hidden = true;
+    $('film-progress').hidden = true;
   }
 };
 
-$('cancel-film').onclick=()=>controller?.abort();
-$('close-film').onclick=()=>dialog.close();
-dialog.addEventListener('close',()=>{
+video.addEventListener('ended', () => {
+  if (!objectURL || video.src !== objectURL) return;
+  $('download-film').hidden = false;
+  $('film-status').textContent = '미리보기가 끝났어요. 완성 영상을 저장할 수 있습니다.';
+});
+$('cancel-film').onclick = () => controller?.abort();
+$('close-film').onclick = () => dialog.close();
+dialog.addEventListener('close', () => {
   controller?.abort();
   clearFilm();
 });

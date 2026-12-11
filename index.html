@@ -3,63 +3,66 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7f5fa">
-  <title>우리의 서울 — 데이트 아카이브</title>
+  <meta name="theme-color" content="#101725">
+  <title>우리의 서울 — 데이트 지도</title>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
 <header class="site-header">
-  <a href="/" class="brand"><span class="brand-icon" aria-hidden="true">✦</span>우리의 서울</a>
-  <nav aria-label="페이지 이동"><a class="nav-active" href="#map-heading">서울 지도</a><a href="#timeline-heading">데이트 타임라인</a></nav>
+  <a href="/" class="brand"><span class="brand-symbol" aria-hidden="true">✦</span><span>우리의 서울</span></a>
+  <a href="#timeline-heading" class="jump-link">내 타임라인 <span aria-hidden="true">↗</span></a>
 </header>
 
-<main>
-  <section class="intro" aria-labelledby="page-title">
-    <div><h1 id="page-title">우리가 함께 본 <em>서울</em></h1>
-    <p>함께 다녀온 곳을 지도에 남기고, 둘의 서울을 영상으로 모아보세요.</p></div>
-    <dl class="stats"><div><dt>다녀온 곳</dt><dd id="place-count">0<span>곳</span></dd></div><div><dt>데이트한 날</dt><dd id="date-count">0<span>일</span></dd></div></dl>
+<main class="workspace">
+  <section class="map" id="map" aria-labelledby="map-heading">
+    <canvas id="basemap" aria-label="서울 도로와 한강 지도. 드래그로 지도를 움직일 수 있습니다."></canvas>
+    <div class="snow" id="snow" aria-hidden="true"></div>
+    <div id="markers"></div>
+    <div class="map-intro"><h1 id="map-heading">우리가 함께 본 서울</h1><p>지도에서 다녀온 곳을 눌러 날짜를 남겨보세요.</p></div>
+    <details class="map-search" id="map-search">
+      <summary>랜드마크 찾기 <span aria-hidden="true">⌕</span></summary>
+      <label class="sr-only" for="search-place">랜드마크 이름 검색</label>
+      <input id="search-place" type="search" placeholder="장소, 구 이름으로 검색">
+      <ul id="place-list"></ul>
+    </details>
+    <div class="zoom"><button id="zoom-in" type="button" aria-label="지도 확대">+</button><button id="zoom-out" type="button" aria-label="지도 축소">−</button><button id="reset-map" type="button" aria-label="지도 초기 위치">⌖</button></div>
+    <section class="visit-card" id="map-focus" aria-labelledby="visit-name" hidden>
+      <button id="close-place" class="icon-button visit-close" type="button" aria-label="랜드마크 닫기">×</button>
+      <div class="visit-hero"><img id="visit-image" alt=""><div><h2 id="visit-name"></h2><p id="visit-district"></p></div></div>
+      <form id="visit-form">
+        <label for="visit-date">방문 날짜</label>
+        <input id="visit-date" type="date" required>
+        <button class="primary" id="save-visit" type="submit">방문 기록하기</button>
+      </form>
+      <div class="visit-confirmation" id="visit-confirmation" hidden>
+        <span class="stamp" role="status">✓ 방문 완료</span>
+        <button id="remove-visit" type="button">이 날짜 기록 지우기</button>
+      </div>
+    </section>
+    <a class="attribution" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
   </section>
 
-  <div class="workspace">
-    <section class="map-panel" aria-labelledby="map-heading">
-      <div class="panel-heading"><div><h2 id="map-heading" tabindex="-1">서울 지도</h2><p>지도 핀을 눌러 방문한 곳을 기록하세요.</p></div><span class="legend"><i aria-hidden="true"></i> 방문 기록</span></div>
-      <div class="map" id="map">
-        <canvas id="basemap" aria-label="서울 도로와 한강 지도. 드래그로 지도를 움직일 수 있습니다."></canvas>
-        <div id="markers"></div>
-        <div class="zoom"><button id="zoom-in" type="button" aria-label="지도 확대">+</button><button id="zoom-out" type="button" aria-label="지도 축소">−</button><button id="reset-map" type="button" aria-label="지도 초기 위치">⌖</button></div>
-        <article class="map-focus" id="map-focus"></article>
-        <a class="attribution" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>
-      </div>
-    </section>
-
-    <section class="places-panel" aria-labelledby="places-heading">
-      <div class="panel-heading"><div><h2 id="places-heading">랜드마크</h2><p id="catalog-count"></p></div></div>
-      <div class="place-controls">
-        <label for="visit-date">방문 날짜</label><input id="visit-date" type="date" required>
-        <label class="sr-only" for="search-place">랜드마크 검색</label><input id="search-place" type="search" placeholder="랜드마크 이름 검색">
-      </div>
-      <ul id="place-list" class="place-list"></ul>
-    </section>
-  </div>
-
-  <section class="timeline-panel" aria-labelledby="timeline-heading">
-    <div class="panel-heading"><div><h2 id="timeline-heading" tabindex="-1">데이트 타임라인</h2><p>오래된 날짜부터 재생해요. 같은 날의 방문 순서는 화살표로 바꿀 수 있어요.</p></div>
-    <button class="primary" id="open-export" type="button" disabled><span aria-hidden="true">▷</span> 타임라인 영상 제작하기</button></div>
+  <aside class="timeline-panel" aria-labelledby="timeline-heading">
+    <div class="timeline-header">
+      <h2 id="timeline-heading" tabindex="-1">데이트 타임라인</h2>
+      <dl class="stats"><div><dt>다녀온 곳</dt><dd id="place-count">0<span>곳</span></dd></div><div><dt>데이트한 날</dt><dd id="date-count">0<span>일</span></dd></div></dl>
+    </div>
     <div id="timeline"></div>
-  </section>
+    <div class="timeline-actions"><button class="primary" id="open-export" type="button" disabled><span aria-hidden="true">▷</span> 타임라인 영상 제작하기</button></div>
+  </aside>
   <p role="status" id="notice" class="notice"></p>
 </main>
 
 <dialog id="film-dialog" aria-labelledby="film-heading">
-  <div class="film-header"><div><h2 id="film-heading">우리의 서울 · 데이트 필름</h2><p id="film-description"></p></div><button id="close-film" class="icon-button" type="button" aria-label="영상 창 닫기">×</button></div>
+  <div class="film-header"><div><h2 id="film-heading">데이트 영상</h2><p id="film-description"></p></div><button id="close-film" class="icon-button" type="button" aria-label="영상 창 닫기">×</button></div>
   <div class="film-body">
-    <canvas id="film-canvas" width="1080" height="1920" aria-label="세로형 3D ASCII 타임라인 영상 미리보기"></canvas>
+    <canvas id="film-canvas" width="1080" height="1920" aria-label="세로형 ASCII 타임라인 영상 제작 화면"></canvas>
     <video id="film-video" playsinline controls hidden aria-label="완성된 타임라인 영상"></video>
     <div class="film-controls">
       <p id="film-status" role="status"></p>
-      <progress id="film-progress" max="1" value="0" hidden></progress>
-      <button class="primary" id="render-film" type="button">영상 제작하기</button>
+      <progress id="film-progress" max="1" value="0" hidden aria-label="영상 제작 진행률"></progress>
+      <button class="primary" id="render-film" type="button">다시 제작하기</button>
       <button id="cancel-film" type="button" hidden>제작 중단</button>
       <a id="download-film" class="primary" download hidden>영상 다운로드</a>
     </div>
