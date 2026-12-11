@@ -23,3 +23,7 @@ npm start
 - 3D 장면은 [Three.js](https://threejs.org/)로 렌더링합니다. 서울 25개 구의 지도 데이터와 ODbL 출처는 [world/README.md](world/README.md)에 있습니다. 로컬 보행로를 연결할 수 없는 맞춤 경로는 [FOSSGIS 도보 경로](https://routing.openstreetmap.de/about.html)를 조회합니다.
 
 운영 배포에서 AI 엔드포인트를 사용하는 경우 인증과 요청 제한을 설정하세요.
+
+## 크리스마스 데이트 ASCII 릴스
+
+밸런스 게임과 랜덤 뽑기로 추천하는 데이트 코스를 20초 ASCII 트리 영상으로 만들었습니다. 미리보기 실행과 음악 추가는 [christmas/README.md](christmas/README.md)를 참고하세요.
