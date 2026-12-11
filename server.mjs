@@ -8,6 +8,7 @@ const assets = new Map([
   ['/style.css', ['style.css', 'text/css']],
   ['/app.js', ['app.js', 'text/javascript']],
   ['/services.js', ['services.js', 'text/javascript']],
+  ['/software-city.js', ['software-city.js', 'text/javascript']],
   ['/city.js', ['city.js', 'text/javascript']],
   ['/world-data.js', ['world-data.js', 'text/javascript']],
   ['/local-course.js', ['local-course.js', 'text/javascript']],

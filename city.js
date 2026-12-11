@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from './BufferGeometryUtils.js';
+import { SoftwareCityRenderer } from './software-city.js';
 import { meters } from './course.js';
 import { areaFor, intersects, loadWorld } from './world-data.js';
 
@@ -130,8 +131,11 @@ export class CityScene {
     this.scene.background = new THREE.Color(0xb9d7db);
     this.scene.fog = new THREE.Fog(0xbdced0, 50, 175);
     this.camera = new THREE.PerspectiveCamera(59, 1, .1, 230);
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('webgl2', { antialias: true });
+    this.software = !context;
+    this.renderer = context ? new THREE.WebGLRenderer({ canvas, context, antialias: true }) : new SoftwareCityRenderer();
+    if (context) this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
     container.append(this.renderer.domElement);
     new ResizeObserver(() => {
       if (!container.clientWidth || !container.clientHeight) return;
@@ -148,6 +152,7 @@ export class CityScene {
     this.guide = new THREE.Group();
     this.scene.add(this.city, this.props, this.guide);
     this.terrain = block(500, .1, 500, 0xa9b699, 0, -.09);
+    this.terrain.userData.skipSoftware = true;
     this.scene.add(this.terrain);
     this.players = [avatar(0xbe7ca9, 0x473039), avatar(0x6d88ad, 0x382f35)];
     for (const player of this.players) this.scene.add(player.root);
@@ -172,7 +177,7 @@ export class CityScene {
     this.longitudeScale = Math.cos(position.lat * Math.PI / 180) * 111195;
     this.tileCenter = null;
     this.position = position;
-    this.label.textContent = 'OpenStreetMap 기반 3D';
+    this.label.textContent = this.software ? 'OpenStreetMap 3D · 호환 모드' : 'OpenStreetMap 기반 3D';
     this.rebuild(position);
     this.follow.set(0, 0, 0);
     this.direction = 0;
@@ -217,7 +222,7 @@ export class CityScene {
         if (!building) geometry.translate(0, -.02, 0);
         queue(building ? buildingColors[seed % 4] : water ? 'water' : 'grass', geometry);
         if (building || water) this.obstacles.push({ feature, points });
-        if (building && intersects(feature, position, .00075, .00095)) {
+        if (building && intersects(feature, position, this.software ? .00034 : .00075, this.software ? .00045 : .00095)) {
           for (let i = 1; i < points.length; i++) {
             const a = points[i - 1], b = points[i];
             const length = a.distanceTo(b);
@@ -251,7 +256,12 @@ export class CityScene {
     }
     for (const [name, geometries] of buckets) {
       const batch = mergeGeometries(geometries);
-      if (batch) this.city.add(solid(batch, palette[name]));
+      if (batch) {
+        const mesh = solid(batch, palette[name]);
+        if (name === 'grass' || name === 'water') mesh.userData.softwareLayer = 0;
+        if (name === 'asphalt' || name === 'footway') mesh.userData.softwareLayer = 1;
+        this.city.add(mesh);
+      }
       for (const geometry of geometries) geometry.dispose();
     }
     this.terrain.position.set(this.project(position).x, -.09, this.project(position).z);
