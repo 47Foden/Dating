@@ -1,5 +1,5 @@
 import { landmarks, landmarkById } from './landmarks.js';
-import { chronological, cleanVisits, moveVisit, seoulToday, storageKey, toggleVisit, validDate } from './journal.js';
+import { chronological, moveVisit, readJournal, seoulToday, storageKey, toggleVisit, validDate, writeJournal } from './journal.js';
 import { landmarkImage } from './models.js';
 import { SeoulMap } from './map.js';
 import { filmPlan, recordFilm, SeoulFilm } from './film.js';
@@ -20,7 +20,9 @@ function notice(message) {
   messageTimer = setTimeout(() => $('notice').textContent = '', 4300);
 }
 try {
-  visits = cleanVisits(JSON.parse(localStorage.getItem(storageKey) || '[]'));
+  const journal = readJournal(localStorage.getItem(storageKey));
+  visits = journal.visits;
+  if (journal.migrate) localStorage.setItem(storageKey, writeJournal(visits));
 } catch {
   notice('저장한 방문 기록을 읽지 못했습니다.');
 }
@@ -57,10 +59,11 @@ for (let i = 0; i < 25; i++) {
 }
 
 dateField.value = today;
-const map = new SeoulMap($('map'), $('basemap'), $('markers'), selectPlace, notice);
+const map = new SeoulMap($('map'), $('basemap'), $('markers'), selectPlace, notice, thumbnail);
 $('zoom-in').onclick = () => map.zoom(1.35);
 $('zoom-out').onclick = () => map.zoom(1 / 1.35);
 $('reset-map').onclick = () => map.reset();
+$('map-search').addEventListener('toggle', () => map.render());
 
 function selectPlace(id, fromPin = false, date) {
   selected = id;
@@ -93,7 +96,7 @@ $('map-focus').addEventListener('keydown', event => {
 
 function setVisits(next) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(next));
+    localStorage.setItem(storageKey, writeJournal(next));
   } catch {
     notice('이 브라우저에 저장할 수 없습니다. 저장 공간과 브라우저 설정을 확인해 주세요.');
     return false;

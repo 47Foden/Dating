@@ -28,6 +28,19 @@ export function cleanVisits(input) {
   });
 }
 
+export function readJournal(raw) {
+  const parsed = JSON.parse(raw ?? 'null');
+  if (Array.isArray(parsed)) {
+    const temporaryDates = new Set(['2026-12-09', '2026-12-10', '2026-12-11']);
+    return { visits: cleanVisits(parsed).filter(item => !temporaryDates.has(item.date)), migrate: true };
+  }
+  return { visits: cleanVisits(parsed?.visits), migrate: false };
+}
+
+export function writeJournal(visits) {
+  return JSON.stringify({ version: 2, visits });
+}
+
 export function toggleVisit(visits, id, date) {
   if (!landmarkById.has(id) || !validDate(date)) throw new Error('방문한 곳과 날짜를 확인해 주세요.');
   const index = visits.findIndex(item => item.id === id && item.date === date);

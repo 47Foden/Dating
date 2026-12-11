@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chronological, cleanVisits, moveVisit, seoulToday, toggleVisit, validDate } from './journal.js';
+import { chronological, cleanVisits, moveVisit, readJournal, seoulToday, toggleVisit, validDate, writeJournal } from './journal.js';
 import { filmPlan, shotAt } from './film.js';
 
 test('방문일은 서울 날짜를 기준으로 기본 설정되고 유효한 날짜만 인정한다', ()=>{
@@ -33,11 +33,24 @@ test('영상은 날짜순이며 같은 날의 사용자 지정 방문 순서를 
 test('영상은 장소마다 5초이며 날짜가 먼저 등장하고 1초 뒤 랜드마크가 나타난다', () => {
   const plan = filmPlan(chronological([{ id: 'namsan', date: '2026-12-02' }, { id: 'ddp', date: '2026-12-02' }]));
   assert.equal(plan.duration, 10);
-  assert.equal(shotAt(.86, 2).slide, 1);
+  assert.equal(shotAt(.9, 2).dateReveal, 1);
   assert.equal(shotAt(1, 2).reveal, 0);
   assert.ok(shotAt(1.5, 2).reveal > 0);
   assert.equal(shotAt(2.45, 2).reveal, 1);
   assert.ok(shotAt(4.95, 2).fade < .1);
   assert.equal(shotAt(5, 2).index, 1);
   assert.equal(shotAt(5, 2).reveal, 0);
+});
+
+test('이전 버전의 12월 9~11일 임시 기록을 한 번만 정리한다', () => {
+  const legacy = [
+    { id:'ddp', date:'2026-12-09' }, { id:'namsan', date:'2026-12-10' },
+    { id:'forest', date:'2026-12-11' }, { id:'63', date:'2026-12-08' },
+    { id:'museum', date:'2025-12-09' },
+  ];
+  const cleaned = readJournal(JSON.stringify(legacy));
+  assert.equal(cleaned.migrate, true);
+  assert.deepEqual(cleaned.visits, legacy.slice(3));
+  const newVisit = toggleVisit(cleaned.visits, 'namsan', '2026-12-10');
+  assert.deepEqual(readJournal(writeJournal(newVisit)), { visits:newVisit, migrate:false });
 });

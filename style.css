@@ -23,9 +23,12 @@ h1,h2,h3,p,dl,dd{margin:0}
 .snow span{position:absolute;left:var(--x);top:-26px;color:#e2f1ff;font-size:var(--size);opacity:var(--opacity);text-shadow:0 0 9px #c9e5ff;animation:snowfall var(--speed) linear infinite;animation-delay:var(--delay)}
 @keyframes snowfall{to{transform:translate(43px,110dvh) rotate(94deg)}}
 #markers{z-index:2}
-.map-pin{position:absolute;pointer-events:auto;transform:translate(-50%,-50%);border:1.5px solid #92abc8;border-radius:50%;background:#233951;color:#e6f1ff;min-width:27px;height:27px;padding:0 4px;font-size:.69rem;font-weight:800;box-shadow:0 0 0 3px #1220318c,0 4px 12px #0c1829a3}
-.map-pin:hover,.map-pin.active{z-index:3;border-color:#f3f9ff;box-shadow:0 0 0 3px #c6dfff70,0 4px 14px #102033}
-.map-pin.checked{background:#bde3d7;border-color:#dcffeb;color:#245246}
+.map-pin{position:absolute;display:flex;align-items:center;gap:6px;pointer-events:auto;transform:translate(-50%,-50%);border:1px solid #a9c6e0;border-radius:10px;background:#1c3651f5;color:#f3f8ff;min-height:39px;padding:3px 5px;font-size:.76rem;font-weight:790;white-space:nowrap;box-shadow:0 4px 13px #081626aa}
+.map-pin img{width:31px;height:30px;flex:none;border-radius:6px;background:#33516c;object-fit:contain}
+.pin-mark{display:grid;place-items:center;flex:none;width:19px;height:19px;border-radius:6px;background:#deebfa;color:#233950;font-size:.81rem;line-height:1}
+.map-pin:hover,.map-pin.active,.map-pin:focus-visible{z-index:3;border-color:#f3f9ff;box-shadow:0 0 0 2px #c6dfff91,0 4px 14px #102033}
+.map-pin.checked{background:#21463ffe;border-color:#8dbaaa}
+.map-pin.checked .pin-mark{background:#caefde;color:#245246}
 .map-intro,.map-search,.zoom,.visit-card,.attribution{position:absolute;z-index:4}
 .map-intro{left:22px;top:20px;pointer-events:none;text-shadow:0 1px 14px #0b1727,0 1px 3px #0b1727}
 .map-intro h1{font-size:clamp(1.55rem,3vw,2.6rem);letter-spacing:-.08em;line-height:1.12;color:#f1f5fa}
@@ -105,4 +108,10 @@ dialog::backdrop{background:#091424de;backdrop-filter:blur(6px)}
   .map-intro p{font-size:.74rem}
   .map-search{left:13px;top:80px}
   .visit-card{left:11px;width:min(345px,calc(100% - 22px))}
+}
+
+@media(max-width:760px){
+  .map-pin{min-height:31px;gap:4px;padding:2px 3px;font-size:.65rem}
+  .map-pin img{width:24px;height:23px}
+  .pin-mark{width:15px;height:15px;font-size:.69rem;border-radius:4px}
 }

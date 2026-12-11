@@ -1,11 +1,12 @@
 import { paintModel } from './models.js';
+import { paintVillage } from './winter-village.js';
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
 const SHOT = 5;
 const FPS = 30;
-const COLUMNS = 77;
-const ROWS = 49;
+const COLUMNS = 91;
+const ROWS = 59;
 const GLYPHS = '.:+*#%@';
 const MONO = '"DejaVu Sans Mono", monospace';
 const DIGITS = {
@@ -43,7 +44,7 @@ export function shotAt(time, count) {
   return {
     index,
     elapsed,
-    slide: ramp(.02, .86, elapsed),
+    dateReveal: ramp(.04, .9, elapsed),
     reveal: ramp(1, 2.45, elapsed),
     fade: 1 - ramp(4.62, SHOT, elapsed),
   };
@@ -72,12 +73,13 @@ export class SeoulFilm {
     this.backdrop = createLayer(WIDTH, HEIGHT);
     const base = this.backdrop.getContext('2d');
     const sky = base.createRadialGradient(525, 815, 60, 510, 825, 1150);
-    sky.addColorStop(0, '#1c3044');
-    sky.addColorStop(.53, '#131d33');
-    sky.addColorStop(1, '#090d1b');
+    sky.addColorStop(0, '#233b55');
+    sky.addColorStop(.50, '#172b48');
+    sky.addColorStop(1, '#0a1327');
     base.fillStyle = sky;
     base.fillRect(0, 0, WIDTH, HEIGHT);
-    base.strokeStyle = '#364760';
+    paintVillage(base, WIDTH);
+    base.strokeStyle = '#425b7c';
     base.lineWidth = 2;
     base.beginPath();
     base.roundRect(44, 44, 992, 1832, 25);
@@ -99,42 +101,32 @@ export class SeoulFilm {
     ctx.globalAlpha = 1;
   }
 
-  date(date, slide, fade) {
-    if (!slide || !fade) return;
+  date(date, reveal, fade) {
+    if (!reveal || !fade) return;
     const ctx = this.ctx;
     const shapes = [...date].map(char => DIGITS[char]);
     const columns = shapes.reduce((sum, shape) => sum + shape[0].length + 1, -1);
-    const target = (WIDTH - columns * 15) / 2;
-    let x = target - WIDTH * (1 - slide);
+    const cell = 10;
+    const startX = (WIDTH - columns * cell) / 2;
+    const edge = reveal * columns;
+    let offset = 0;
     ctx.save();
-    ctx.font = '800 22px ' + MONO;
+    ctx.font = '800 16px ' + MONO;
     ctx.textAlign = 'left';
-    ctx.fillStyle = '#e1ecff';
-    ctx.shadowColor = '#8bbff6';
-    ctx.shadowBlur = 13;
-    ctx.globalAlpha = fade * Math.min(1, slide * 2.1);
+    ctx.shadowColor = '#b2cfff';
+    ctx.shadowBlur = 9;
     for (const shape of shapes) {
       for (const [y, row] of shape.entries()) {
-        for (let i = 0; i < row.length; i++) if (row[i] === '1') ctx.fillText('#', x + i * 15, 384 + y * 25);
+        for (let i = 0; i < row.length; i++) {
+          const col = offset + i;
+          if (col >= edge || row[i] !== '1') continue;
+          const fresh = edge-col < 2 && reveal < 1;
+          ctx.globalAlpha = fade * Math.min(1, .44 + (edge-col)*.32);
+          ctx.fillStyle = fresh ? '#fff2d4' : '#e4efff';
+          ctx.fillText(fresh ? '*' : '#', startX + col*cell, 365 + y*18);
+        }
       }
-      x += (shape[0].length + 1) * 15;
-    }
-    ctx.restore();
-  }
-
-  floor(opacity) {
-    if (!opacity) return;
-    const ctx = this.ctx;
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.font = '700 15px ' + MONO;
-    ctx.fillStyle = '#5b83ab';
-    for (let row = 0; row < 9; row++) {
-      const distance = 104 + row * 39;
-      ctx.globalAlpha = opacity * (.21 + row * .045);
-      for (let i = -11; i <= 11; i++) {
-        ctx.fillText(i % 4 === 0 ? '+' : '.', WIDTH/2 + i*distance/11, 1380 + row*row*4.9);
-      }
+      offset += shape[0].length + 1;
     }
     ctx.restore();
   }
@@ -148,44 +140,48 @@ export class SeoulFilm {
     const pixels = sample.getImageData(0, 0, COLUMNS, ROWS).data;
     const layer = this.artContext;
     layer.clearRect(0, 0, WIDTH, this.artLayer.height);
-    layer.font = '800 19px ' + MONO;
+    layer.font = '800 16px ' + MONO;
     for (let y = 0; y < reveal * ROWS; y++) {
-      const edge = Math.max(0, 1 - (reveal * ROWS - y) / 2.2);
+      const scan = Math.max(0, 1 - (reveal * ROWS - y) / 2.2);
       for (let x = 0; x < COLUMNS; x++) {
         const i = (y*COLUMNS+x)*4;
         const alpha = pixels[i+3];
         if (alpha < 69) continue;
         const r = pixels[i], g = pixels[i+1], b = pixels[i+2];
         const luminance = (r*.24+g*.57+b*.19)/255;
-        const density = Math.min(6, Math.max(1, Math.round(luminance*5.5+alpha/255)));
-        const light = .9 + .17*Math.sin(x*.13 + y*.15 + angle);
-        const red = Math.min(255, (r*light+35+edge*57)|0);
-        const green = Math.min(255, (g*light+39+edge*67)|0);
-        const blue = Math.min(255, (b*light+45+edge*81)|0);
+        const left = x > 0 ? i-4 : i;
+        const above = y > 0 ? i-COLUMNS*4 : i;
+        const crease = Math.max(Math.abs(g-pixels[left+1]), Math.abs(g-pixels[above+1]));
+        const outline = pixels[left+3]<68 || pixels[above+3]<68;
+        const highlight = outline ? 42 : Math.min(21, crease*.45);
+        const density = Math.min(6, Math.max(outline ? 2 : 1, Math.round((luminance-.10)*6.7+alpha/510)));
+        const light = .96 + .09*Math.sin(x*.13 + y*.15 + angle);
+        const red = Math.min(255, (r*light+22+highlight+scan*54)|0);
+        const green = Math.min(255, (g*light+31+highlight+scan*61)|0);
+        const blue = Math.min(255, (b*light+43+highlight+scan*75)|0);
         layer.fillStyle = `rgb(${red},${green},${blue})`;
-        layer.fillText(edge > .66 ? '*' : GLYPHS[density], 78 + x * 12, 119 + y * 18);
+        layer.fillText(scan > .66 ? '*' : GLYPHS[density], 85 + x * 10, 85 + y * 16);
       }
     }
     const ctx = this.ctx;
     ctx.save();
     ctx.globalAlpha = fade * .58;
     ctx.filter = 'blur(12px)';
-    ctx.drawImage(this.artLayer, 0, 522);
+    ctx.drawImage(this.artLayer, 0, 490);
     ctx.filter = 'none';
     ctx.globalAlpha = fade;
-    ctx.drawImage(this.artLayer, 0, 522);
+    ctx.drawImage(this.artLayer, 0, 490);
     ctx.restore();
   }
 
   draw(time) {
     const ctx = this.ctx;
-    const { index, elapsed, slide, reveal, fade } = shotAt(time, this.plan.clips.length);
+    const { index, elapsed, dateReveal, reveal, fade } = shotAt(time, this.plan.clips.length);
     const clip = this.plan.clips[index];
     ctx.drawImage(this.backdrop, 0, 0);
     this.snowfall(time, false);
-    this.floor(reveal * fade);
-    this.date(clip.date, slide, fade);
-    this.art(clip.place, -.53 + elapsed * .45, reveal, fade);
+    this.date(clip.date, dateReveal, fade);
+    this.art(clip.place, -.58 + elapsed * .82, reveal, fade);
     this.snowfall(time, true);
   }
 }

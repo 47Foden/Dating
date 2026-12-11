@@ -1,6 +1,13 @@
 import { landmarks } from './landmarks.js';
 
 const ratio = Math.cos(37.55 * Math.PI / 180);
+const labels = {
+  ddp: 'DDP', 'lotte-tower': '롯데월드타워', museum: '국립중앙박물관',
+};
+const positions = [[0, -24]];
+for (const vertical of [-54, 34, -88, 69, -126, 106]) {
+  for (const horizontal of [0, -66, 66, -126, 126, -181, 181]) positions.push([horizontal, vertical]);
+}
 const home = { lat: 37.549, lng: 127.015, zoom: 1 };
 const districts = [
   ['종로구',37.594,126.977],['서대문구',37.571,126.926],['마포구',37.549,126.908],
@@ -11,7 +18,7 @@ const districts = [
 ];
 
 export class SeoulMap {
-  constructor(container, canvas, markers, onSelect, report) {
+  constructor(container, canvas, markers, onSelect, report, thumbnail) {
     this.container=container;
     this.canvas=canvas;
     this.context=canvas.getContext('2d');
@@ -19,16 +26,22 @@ export class SeoulMap {
     this.markers=new Map();
     this.visited=new Set();
     this.route=[];
-    for (const [index,place] of landmarks.entries()) {
+    for (const place of landmarks) {
       const button=document.createElement('button');
       button.type='button';
       button.className='map-pin';
       button.title=place.name;
-      button.textContent=String(index+1);
+      const label=document.createElement('span');
+      label.className='pin-label';
+      label.textContent=labels[place.id] || place.name;
+      const mark=document.createElement('span');
+      mark.className='pin-mark';
+      mark.setAttribute('aria-hidden','true');
+      button.append(thumbnail(place),label,mark);
       button.setAttribute('aria-label',place.name);
       button.addEventListener('click',()=>onSelect(place.id,true));
       markers.append(button);
-      this.markers.set(place.id,button);
+      this.markers.set(place.id,{button,mark});
     }
     fetch('/assets/seoul-map.json').then(response=>{
       if (!response.ok) throw new Error();
@@ -152,17 +165,58 @@ export class SeoulMap {
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    for (const [index,place] of landmarks.entries()) {
-      const pin=this.markers.get(place.id);
+    this.positionMarkers();
+  }
+
+  positionMarkers() {
+    const frame=this.container.getBoundingClientRect();
+    const blocked=[...this.container.querySelectorAll('.map-intro,.map-search,.zoom,.visit-card')]
+      .filter(node=>node.getClientRects().length).map(node=>{
+        const rect=node.getBoundingClientRect();
+        return { left:rect.left-frame.left, top:rect.top-frame.top,
+          right:rect.right-frame.left, bottom:rect.bottom-frame.top };
+      });
+    const places=[...landmarks].sort((a,b)=>Number(b.id===this.selected)-Number(a.id===this.selected) ||
+      Number(this.visited.has(b.id))-Number(this.visited.has(a.id)));
+    const ctx=this.context;
+    for (const place of places) {
+      const { button, mark }=this.markers.get(place.id);
       const [x,y]=this.project(place.lng,place.lat);
-      pin.hidden=x<13 || x>this.width-13 || y<13 || y>this.height-13;
-      pin.style.left=x+'px';
-      pin.style.top=y+'px';
+      button.hidden=x<2 || x>this.width-2 || y<2 || y>this.height-2;
+      if (button.hidden) continue;
       const checked=this.visited.has(place.id);
-      pin.classList.toggle('checked',checked);
-      pin.classList.toggle('active',place.id===this.selected);
-      pin.setAttribute('aria-pressed',String(place.id===this.selected));
-      pin.textContent=checked?'✓':String(index+1);
+      button.classList.toggle('checked',checked);
+      button.classList.toggle('active',place.id===this.selected);
+      button.setAttribute('aria-pressed',String(place.id===this.selected));
+      mark.textContent=checked?'✓':'+';
+      const width=button.offsetWidth, height=button.offsetHeight;
+      let fallback;
+      let best;
+      for (const [dx,dy] of positions) {
+        const cx=clamp(x+dx,width/2+7,this.width-width/2-7);
+        const cy=clamp(y+dy,height/2+7,this.height-height/2-15);
+        const bounds={left:cx-width/2-3,right:cx+width/2+3,top:cy-height/2-3,bottom:cy+height/2+3};
+        const overlap=blocked.reduce((sum,b)=>sum+
+          Math.max(0,Math.min(b.right,bounds.right)-Math.max(b.left,bounds.left))*
+          Math.max(0,Math.min(b.bottom,bounds.bottom)-Math.max(b.top,bounds.top)),0);
+        const candidate={cx,cy,bounds,overlap};
+        if (!overlap) { best=candidate; break; }
+        if (!fallback || overlap < fallback.overlap) fallback=candidate;
+      }
+      const spot=best || fallback;
+      blocked.push(spot.bounds);
+      button.style.left=spot.cx+'px';
+      button.style.top=spot.cy+'px';
+      ctx.strokeStyle=checked?'#9bd1bf99':'#bbd8f198';
+      ctx.fillStyle=checked?'#bde3d7':'#d0e7fc';
+      ctx.lineWidth=1.15;
+      ctx.beginPath();
+      ctx.moveTo(x,y);
+      ctx.lineTo(spot.cx,spot.cy);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x,y,2.6,0,Math.PI*2);
+      ctx.fill();
     }
   }
 }
