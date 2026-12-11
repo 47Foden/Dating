@@ -22,3 +22,14 @@ npm start
 `npm test`에서 날짜 정렬, 중복 방지, 같은 날짜의 순서 변경과 영상 전환 시점을 검증합니다. 이전 버전에서 남은 2026년 12월 9~11일 임시 기록은 처음 접속할 때 한 번만 정리합니다.
 
 영상의 영문 필기체는 [Dancing Script](https://github.com/google/fonts/tree/d09e8d5f6625799e52fd953a339dac3b3f18683b/ofl/dancingscript) 글꼴을 [SIL Open Font License](public/assets/DancingScript-OFL.txt)로 사용합니다.
+
+## Vercel 배포
+
+Vercel의 **Add New → Project**에서 GitHub 저장소 `47Foden/Dating`을 가져옵니다. 저장소 루트의 `vercel.json`이 빌드 명령과 출력 폴더를 설정합니다. 앱은 브라우저에서 기록을 저장하고 영상을 제작하므로 배포 환경 변수는 필요하지 않습니다.
+
+```sh
+npm ci
+npm run build
+```
+
+정적 배포 파일은 `dist/`에 생성됩니다. 로컬에서 확인하려면 `python -m http.server 3012 --bind 127.0.0.1 --directory dist`를 실행합니다.
