@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { chronological, cleanVisits, moveVisit, readJournal, seoulToday, toggleVisit, validDate, writeJournal } from './journal.js';
+import { chronological, cleanVisits, moveVisit, readJournal, removeVisit, seoulToday, toggleVisit, validDate, writeJournal } from './journal.js';
 import { filmPlan, shotAt } from './film.js';
 
 test('방문일은 서울 날짜를 기준으로 기본 설정되고 유효한 날짜만 인정한다', ()=>{
@@ -53,4 +53,11 @@ test('이전 버전의 12월 9~11일 임시 기록을 한 번만 정리한다', 
   assert.deepEqual(cleaned.visits, legacy.slice(3));
   const newVisit = toggleVisit(cleaned.visits, 'namsan', '2026-12-10');
   assert.deepEqual(readJournal(writeJournal(newVisit)), { visits:newVisit, migrate:false });
+});
+
+test('타임라인 삭제는 선택한 날짜와 장소의 기록만 지운다', () => {
+  const visits = [{ id:'ddp', date:'2026-12-01' }, { id:'ddp', date:'2026-12-02' }, { id:'63', date:'2026-12-02' }];
+  const next = removeVisit(visits, 'ddp', '2026-12-02');
+  assert.deepEqual(next, [visits[0], visits[2]]);
+  assert.deepEqual(removeVisit(next, 'ddp', '2026-12-02'), next);
 });

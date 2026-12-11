@@ -5,8 +5,8 @@ const WIDTH = 1080;
 const HEIGHT = 1920;
 const SHOT = 5;
 const FPS = 30;
-const COLUMNS = 91;
-const ROWS = 59;
+const COLUMNS = 97;
+const ROWS = 67;
 const GLYPHS = '.:+*#%@';
 const MONO = '"DejaVu Sans Mono", monospace';
 const DIGITS = {
@@ -64,9 +64,9 @@ export class SeoulFilm {
     canvas.height = HEIGHT;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.plan = plan;
-    this.mesh = createLayer(306, 322);
+    this.mesh = createLayer(346, 368);
     this.sample = createLayer(COLUMNS, ROWS);
-    this.artLayer = createLayer(WIDTH, 1120);
+    this.artLayer = createLayer(WIDTH, 1170);
     this.sampleContext = this.sample.getContext('2d', { willReadFrequently: true });
     this.meshContext = this.mesh.getContext('2d');
     this.artContext = this.artLayer.getContext('2d');
@@ -140,7 +140,7 @@ export class SeoulFilm {
     const pixels = sample.getImageData(0, 0, COLUMNS, ROWS).data;
     const layer = this.artContext;
     layer.clearRect(0, 0, WIDTH, this.artLayer.height);
-    layer.font = '800 16px ' + MONO;
+    layer.font = '800 17px ' + MONO;
     for (let y = 0; y < reveal * ROWS; y++) {
       const scan = Math.max(0, 1 - (reveal * ROWS - y) / 2.2);
       for (let x = 0; x < COLUMNS; x++) {
@@ -160,17 +160,17 @@ export class SeoulFilm {
         const green = Math.min(255, (g*light+31+highlight+scan*61)|0);
         const blue = Math.min(255, (b*light+43+highlight+scan*75)|0);
         layer.fillStyle = `rgb(${red},${green},${blue})`;
-        layer.fillText(scan > .66 ? '*' : GLYPHS[density], 85 + x * 10, 85 + y * 16);
+        layer.fillText(scan > .66 ? '*' : GLYPHS[density], 38 + x * 10.4, 74 + y * 16);
       }
     }
     const ctx = this.ctx;
     ctx.save();
     ctx.globalAlpha = fade * .58;
     ctx.filter = 'blur(12px)';
-    ctx.drawImage(this.artLayer, 0, 490);
+    ctx.drawImage(this.artLayer, 0, 476);
     ctx.filter = 'none';
     ctx.globalAlpha = fade;
-    ctx.drawImage(this.artLayer, 0, 490);
+    ctx.drawImage(this.artLayer, 0, 476);
     ctx.restore();
   }
 

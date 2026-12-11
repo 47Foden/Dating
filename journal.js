@@ -47,6 +47,10 @@ export function toggleVisit(visits, id, date) {
   return index === -1 ? [...visits, { id, date }] : visits.filter((_, i) => i !== index);
 }
 
+export function removeVisit(visits, id, date) {
+  return visits.filter(visit => visit.id !== id || visit.date !== date);
+}
+
 export function moveVisit(visits, id, date, direction) {
   const sameDay = visits.filter(visit => visit.date === date);
   const index = sameDay.findIndex(visit => visit.id === id);

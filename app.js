@@ -1,5 +1,5 @@
 import { landmarks, landmarkById } from './landmarks.js';
-import { chronological, moveVisit, readJournal, seoulToday, storageKey, toggleVisit, validDate, writeJournal } from './journal.js';
+import { chronological, moveVisit, readJournal, removeVisit, seoulToday, storageKey, toggleVisit, validDate, writeJournal } from './journal.js';
 import { landmarkImage } from './models.js';
 import { SeoulMap } from './map.js';
 import { filmPlan, recordFilm, SeoulFilm } from './film.js';
@@ -118,7 +118,7 @@ $('visit-form').onsubmit = event => {
   }
 };
 $('remove-visit').onclick = () => {
-  if (selected && isRecorded()) setVisits(toggleVisit(visits, selected, dateField.value));
+  if (selected && isRecorded()) setVisits(removeVisit(visits, selected, dateField.value));
   dateField.focus({ preventScroll: true });
 };
 
@@ -183,6 +183,16 @@ function renderTimeline(days) {
         };
         sequence.append(button);
       }
+      const remove = element('button', '×', 'delete-visit');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', `${date} ${place.name} 기록 삭제`);
+      remove.onclick = () => {
+        if (setVisits(removeVisit(visits, place.id, date))) {
+          $('timeline-heading').focus({ preventScroll: true });
+          notice(place.name + ' 방문 기록을 삭제했습니다.');
+        }
+      };
+      sequence.append(remove);
       item.append(location, sequence);
       list.append(item);
     }

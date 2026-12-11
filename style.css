@@ -79,6 +79,8 @@ input{min-width:0;min-height:38px;border:1px solid #425675;border-radius:8px;bac
 .sequence{display:flex;gap:2px}
 .sequence button{padding:0 4px;min-width:25px;min-height:27px;border:0;border-radius:5px;background:#2a4260;color:#c7def5}
 .sequence button:not(:disabled):hover{background:#496684}
+.sequence .delete-visit{margin-left:2px;min-width:29px;min-height:29px;border:1px solid #955960;background:#532e3e;color:#ffd8dd;font-size:1.12rem;line-height:1}
+.sequence .delete-visit:hover{background:#79394e}
 .timeline-actions{padding:13px;border-top:1px solid #30445d}
 .timeline-actions button{width:100%}
 .primary{display:inline-flex;justify-content:center;align-items:center;gap:8px;border:1px solid #c0d5ec;border-radius:9px;background:var(--accent);color:var(--accent-text);padding:8px 11px;text-decoration:none;font-size:.81rem;font-weight:820}
