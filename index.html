@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>서울, 둘이서</title>
   <link rel="stylesheet" href="/style.css">
+  <script type="importmap">{"imports":{"three":"/three.module.js"}}</script>
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -24,19 +25,19 @@
       <label>메뉴<select name="menu"><option value="">상관없음</option><option>한식</option><option>일식</option><option>양식</option><option>중식</option><option>채식</option></select></label>
       <label>분위기<select name="mood"><option value="">상관없음</option><option value="active">활동적인</option><option value="calm">차분한</option></select></label>
       <button class="primary" disabled>코스 추천 <span aria-hidden="true">↗</span></button>
+      <label class="custom-stops">직접 정한 방문지 <input name="stops" maxlength="200" placeholder="선택 · 쉼표로 구분 (예: 경의선숲길, 플러피 연남)"></label>
     </form>
-    <p id="status" role="status">Google 지도를 불러오는 중…</p>
+    <div class="planner-actions"><button type="button" id="demo" disabled>연남동 3D 체험</button><p id="status" role="status">3D 서울을 준비하는 중…</p></div>
   </section>
   <section id="experience" class="experience" aria-label="가상 서울 체험" hidden>
     <div class="layout">
-      <section class="scene" aria-label="서울의 실제 거리와 위성 지도">
-        <div id="satellite" class="scene-imagery" aria-label="현재 위치의 위성 지도"></div>
-        <div id="panorama" class="scene-imagery" aria-label="현재 위치 주변의 Google 거리뷰"></div>
+      <section class="scene" aria-label="서울 3D 데이트 코스">
+        <div id="city" class="scene-imagery"></div>
         <div id="weather-effect" aria-hidden="true"></div>
-        <div class="scene-label"><strong id="scene-district"></strong><span id="scene-source"></span><span id="forecast"></span><button type="button" id="satellite-toggle" aria-pressed="false">위성 보기</button></div>
-        <div class="minimap"><div id="map"></div><span>미니맵</span></div>
-        <div class="nearby"><button id="near-place" hidden></button><button id="board" hidden></button></div>
-        <div id="travel" class="travel" hidden role="status"><span class="spinner"></span><strong id="travel-label"></strong></div>
+        <div class="scene-label"><strong id="scene-district"></strong><span id="scene-source"></span><span id="forecast"></span></div>
+        <div class="minimap"><canvas id="map" width="220" height="150" aria-label="현재 위치와 코스 미니맵"></canvas><span>미니맵</span></div>
+        <div class="nearby"><button id="near-place" hidden></button><button id="board" hidden></button><button id="rest" hidden></button></div>
+        <div id="travel" class="travel" hidden role="status"><div class="rail-scene" aria-hidden="true"><i></i><i></i><i></i></div><strong id="travel-label"></strong></div>
         <div class="controls" aria-label="캐릭터 조작">
           <button id="play" class="primary" disabled>코스 재생</button>
           <button id="manual" disabled>직접 걷기</button>
@@ -54,7 +55,7 @@
         <article id="arrival" hidden aria-live="polite"></article>
       </aside>
     </div>
-    <p id="route-credit" hidden>도보 경로 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap 기여자</a> · <a href="https://www.openstreetmap.org/fixthemap">지도 수정</a></p>
+    <p id="route-credit">3D 지도 © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap 기여자</a> · <a href="https://www.openstreetmap.org/fixthemap">지도 수정</a></p>
   </section>
 </main>
 <dialog id="subway">

@@ -1,5 +1,7 @@
 import { activityFor, forecastAt, meters } from './course.js';
-import { findLocation, findNearby, getForecast, point, routeBetween } from './services.js';
+import { findLocation, findNearby, getForecast, openStreetMapWalk, point, routeBetween } from './services.js';
+
+import { areaFor, loadWorld, walkingPath } from './world-data.js';
 
 export const districts = [
   { name: '연남동', area: '마포구', anchor: '연남동 경의선숲길' },
@@ -28,7 +30,9 @@ export async function planDate(api, input, district, time, recommendActivity) {
   const mood = input.get('mood');
   const menu = input.get('menu');
   const fallback = activityFor(mood, wet);
-  const ai = await recommendActivity(mood, menu, wet ? 'wet' : forecasts.some(Boolean) ? 'dry' : 'unknown');
+  const names = (input.get('stops') || '').split(',').map(value => value.trim()).filter(Boolean);
+  if (names.length > 5) throw Error('직접 정한 방문지는 최대 5곳까지 입력할 수 있습니다.');
+  const ai = names.length ? null : await recommendActivity(mood, menu, wet ? 'wet' : forecasts.some(Boolean) ? 'dry' : 'unknown');
   const activity = ai || fallback;
   const choices = [
     { ...activity, alternatives: [fallback.query, '카페'], minimum: 15 },
@@ -41,7 +45,16 @@ export async function planDate(api, input, district, time, recommendActivity) {
   const excluded = new Set([origin.id, anchor.id]);
   const visits = [];
   let cursor = center;
-  for (const choice of choices) {
+  for (const name of names) {
+    const place = await findLocation(api.Place, name);
+    if (!place.formattedAddress.includes(district.name)) {
+      throw Error('“' + name + '”의 서울 주소가 선택한 동네(' + district.name + ')에 없습니다.');
+    }
+    if (excluded.has(place.id) && place.id === origin.id) continue;
+    if (visits.some(visit => visit.place.id === place.id)) continue;
+    visits.push({ place, minutes: 35, minimum: 15 });
+  }
+  for (const choice of names.length ? [] : choices) {
     let place;
     for (const query of new Set([choice.query, ...(choice.alternatives || [])])) {
       try {
@@ -69,11 +82,18 @@ export async function planDate(api, input, district, time, recommendActivity) {
   const walking = [];
   for (const visit of visits) {
     const next = point(visit.place.location);
-    const route = await routeBetween(api.Route, cursor, next);
+    let path;
+    for (const area of new Set([areaFor(cursor), areaFor(next)])) {
+      path = walkingPath(await loadWorld(area), cursor, next);
+      if (path) break;
+    }
+    const route = path ?
+      { path, minutes: Math.max(1, Math.ceil(path.length / 68)), source: 'osm', warnings: [] } :
+      await openStreetMapWalk(cursor, next);
     walking.push({ ...visit, ...route, preferredStay: visit.minutes });
     cursor = next;
   }
-  while (walking.length > 1 && elapsed + walking.reduce(
+  while (!names.length && walking.length > 1 && elapsed + walking.reduce(
     (sum, leg) => sum + leg.minutes + leg.minimum, 0,
   ) > budget) walking.pop();
   for (const [index, leg] of walking.entries()) {

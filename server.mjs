@@ -1,17 +1,28 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { recommendActivity } from './recommendation.mjs';
+import { areas } from './world-data.js';
 
 const assets = new Map([
   ['/', ['index.html', 'text/html']],
   ['/style.css', ['style.css', 'text/css']],
   ['/app.js', ['app.js', 'text/javascript']],
   ['/services.js', ['services.js', 'text/javascript']],
+  ['/city.js', ['city.js', 'text/javascript']],
+  ['/world-data.js', ['world-data.js', 'text/javascript']],
+  ['/local-course.js', ['local-course.js', 'text/javascript']],
+  ['/three.module.js', ['node_modules/three/build/three.module.js', 'text/javascript']],
+  ['/three.core.js', ['node_modules/three/build/three.core.js', 'text/javascript']],
+  ['/BufferGeometryUtils.js', ['node_modules/three/examples/jsm/utils/BufferGeometryUtils.js', 'text/javascript']],
   ['/street.js', ['street.js', 'text/javascript']],
   ['/planner.js', ['planner.js', 'text/javascript']],
   ['/seoul-hero.webp', ['seoul-hero.webp', 'image/webp']],
   ['/course.js', ['course.js', 'text/javascript']],
 ]);
+
+for (const [area] of areas) {
+  assets.set('/world/' + area + '.bin', ['world/' + area + '.bin.gz', 'application/octet-stream', 'gzip']);
+}
 
 function json(response, code, value) {
   response.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
@@ -60,7 +71,12 @@ createServer(async (request, response) => {
   }
   try {
     const contents = await readFile(new URL(asset[0], import.meta.url));
-    response.writeHead(200, { 'Content-Type': asset[1].startsWith('text/') ? asset[1] + '; charset=utf-8' : asset[1] }).end(contents);
+    const headers = { 'Content-Type': asset[1].startsWith('text/') ? asset[1] + '; charset=utf-8' : asset[1] };
+    if (asset[2]) {
+      headers['Content-Encoding'] = asset[2];
+      headers['Cache-Control'] = 'public, max-age=3600';
+    }
+    response.writeHead(200, headers).end(contents);
   } catch {
     response.writeHead(500).end();
   }

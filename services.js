@@ -18,10 +18,10 @@ export async function loadGoogle(key) {
     script.src = 'https://maps.googleapis.com/maps/api/js?' + query;
     document.head.append(script);
   });
-  const [maps, places, routes, streetView] = await Promise.all(
-    ['maps', 'places', 'routes', 'streetView'].map((name) => google.maps.importLibrary(name)),
+  const [places, routes] = await Promise.all(
+    ['places', 'routes'].map((name) => google.maps.importLibrary(name)),
   );
-  return { ...maps, ...places, ...routes, ...streetView, Circle: google.maps.Circle, Polyline: google.maps.Polyline };
+  return { ...places, ...routes };
 }
 
 export async function getForecast(location) {
@@ -80,7 +80,7 @@ export async function findLandmarks(Place, center) {
 }
 
 let nextFootRequest = 0;
-async function openStreetMapWalk(start, end) {
+export async function openStreetMapWalk(start, end) {
   const now = Date.now();
   const slot = Math.max(now, nextFootRequest);
   nextFootRequest = slot + 1100;
