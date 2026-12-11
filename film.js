@@ -3,10 +3,14 @@ import { paintVillage } from './winter-village.js';
 
 const WIDTH = 1080;
 const HEIGHT = 1920;
-const SHOT = 5;
+const SHOT = 6;
 const FPS = 30;
-const COLUMNS = 97;
-const ROWS = 67;
+const COLUMNS = 127;
+const ROWS = 103;
+const CELL_X = 7.8;
+const CELL_Y = 14;
+const MODEL_TOP = 230;
+const MODEL_X = (WIDTH - COLUMNS * CELL_X) / 2;
 const GLYPHS = '.:+*#%@';
 const MONO = '"DejaVu Sans Mono", monospace';
 const DIGITS = {
@@ -45,8 +49,9 @@ export function shotAt(time, count) {
     index,
     elapsed,
     dateReveal: ramp(.04, .9, elapsed),
-    reveal: ramp(1, 2.45, elapsed),
-    fade: 1 - ramp(4.62, SHOT, elapsed),
+    dateOpacity: 1 - ramp(1.06, 1.34, elapsed),
+    reveal: ramp(1.34, 2.93, elapsed),
+    fade: 1 - ramp(5.53, SHOT, elapsed),
   };
 }
 
@@ -64,22 +69,23 @@ export class SeoulFilm {
     canvas.height = HEIGHT;
     this.ctx = canvas.getContext('2d', { alpha: false });
     this.plan = plan;
-    this.mesh = createLayer(346, 368);
+    this.mesh = createLayer(394, 564);
     this.sample = createLayer(COLUMNS, ROWS);
-    this.artLayer = createLayer(WIDTH, 1170);
+    this.artLayer = createLayer(WIDTH, ROWS * CELL_Y + 25);
     this.sampleContext = this.sample.getContext('2d', { willReadFrequently: true });
     this.meshContext = this.mesh.getContext('2d');
     this.artContext = this.artLayer.getContext('2d');
     this.backdrop = createLayer(WIDTH, HEIGHT);
     const base = this.backdrop.getContext('2d');
-    const sky = base.createRadialGradient(525, 815, 60, 510, 825, 1150);
-    sky.addColorStop(0, '#233b55');
-    sky.addColorStop(.50, '#172b48');
-    sky.addColorStop(1, '#0a1327');
+    const sky = base.createLinearGradient(0, 0, 0, HEIGHT);
+    sky.addColorStop(0, '#08080c');
+    sky.addColorStop(.59, '#121016');
+    sky.addColorStop(.83, '#241b20');
+    sky.addColorStop(1, '#161418');
     base.fillStyle = sky;
     base.fillRect(0, 0, WIDTH, HEIGHT);
     paintVillage(base, WIDTH);
-    base.strokeStyle = '#425b7c';
+    base.strokeStyle = '#463a41';
     base.lineWidth = 2;
     base.beginPath();
     base.roundRect(44, 44, 992, 1832, 25);
@@ -95,14 +101,14 @@ export class SeoulFilm {
       const y = (flake.y + time * (14 + 17 * flake.layer)) % HEIGHT;
       ctx.globalAlpha = (.24 + .2 * flake.layer) * (.65 + .35 * Math.cos(time * 2 + flake.phase) ** 2);
       ctx.font = `700 ${9 + 6 * flake.layer}px ${MONO}`;
-      ctx.fillStyle = flake.layer === 2 ? '#e3efff' : '#8aaacc';
+      ctx.fillStyle = flake.layer === 2 ? '#fff2e8' : '#a6a1a6';
       ctx.fillText(flake.layer === 2 && flake.phase % 3 < .8 ? '+' : '.', x, y);
     }
     ctx.globalAlpha = 1;
   }
 
-  date(date, reveal, fade) {
-    if (!reveal || !fade) return;
+  date(date, reveal, opacity) {
+    if (!reveal || !opacity) return;
     const ctx = this.ctx;
     const shapes = [...date].map(char => DIGITS[char]);
     const columns = shapes.reduce((sum, shape) => sum + shape[0].length + 1, -1);
@@ -113,7 +119,7 @@ export class SeoulFilm {
     ctx.save();
     ctx.font = '800 16px ' + MONO;
     ctx.textAlign = 'left';
-    ctx.shadowColor = '#b2cfff';
+    ctx.shadowColor = '#e6c7a8';
     ctx.shadowBlur = 9;
     for (const shape of shapes) {
       for (const [y, row] of shape.entries()) {
@@ -121,8 +127,8 @@ export class SeoulFilm {
           const col = offset + i;
           if (col >= edge || row[i] !== '1') continue;
           const fresh = edge-col < 2 && reveal < 1;
-          ctx.globalAlpha = fade * Math.min(1, .44 + (edge-col)*.32);
-          ctx.fillStyle = fresh ? '#fff2d4' : '#e4efff';
+          ctx.globalAlpha = opacity * Math.min(1, .44 + (edge-col)*.32);
+          ctx.fillStyle = fresh ? '#ffe8bc' : '#eeebe9';
           ctx.fillText(fresh ? '*' : '#', startX + col*cell, 365 + y*18);
         }
       }
@@ -140,7 +146,7 @@ export class SeoulFilm {
     const pixels = sample.getImageData(0, 0, COLUMNS, ROWS).data;
     const layer = this.artContext;
     layer.clearRect(0, 0, WIDTH, this.artLayer.height);
-    layer.font = '800 17px ' + MONO;
+    layer.font = '800 13px ' + MONO;
     for (let y = 0; y < reveal * ROWS; y++) {
       const scan = Math.max(0, 1 - (reveal * ROWS - y) / 2.2);
       for (let x = 0; x < COLUMNS; x++) {
@@ -160,27 +166,27 @@ export class SeoulFilm {
         const green = Math.min(255, (g*light+31+highlight+scan*61)|0);
         const blue = Math.min(255, (b*light+43+highlight+scan*75)|0);
         layer.fillStyle = `rgb(${red},${green},${blue})`;
-        layer.fillText(scan > .66 ? '*' : GLYPHS[density], 38 + x * 10.4, 74 + y * 16);
+        layer.fillText(scan > .66 ? '*' : GLYPHS[density], MODEL_X + x * CELL_X, 18 + y * CELL_Y);
       }
     }
     const ctx = this.ctx;
     ctx.save();
-    ctx.globalAlpha = fade * .58;
-    ctx.filter = 'blur(12px)';
-    ctx.drawImage(this.artLayer, 0, 476);
+    ctx.globalAlpha = fade * .35;
+    ctx.filter = 'blur(8px)';
+    ctx.drawImage(this.artLayer, 0, MODEL_TOP);
     ctx.filter = 'none';
     ctx.globalAlpha = fade;
-    ctx.drawImage(this.artLayer, 0, 476);
+    ctx.drawImage(this.artLayer, 0, MODEL_TOP);
     ctx.restore();
   }
 
   draw(time) {
     const ctx = this.ctx;
-    const { index, elapsed, dateReveal, reveal, fade } = shotAt(time, this.plan.clips.length);
+    const { index, elapsed, dateReveal, dateOpacity, reveal, fade } = shotAt(time, this.plan.clips.length);
     const clip = this.plan.clips[index];
     ctx.drawImage(this.backdrop, 0, 0);
     this.snowfall(time, false);
-    this.date(clip.date, dateReveal, fade);
+    this.date(clip.date, dateReveal, dateOpacity);
     this.art(clip.place, -.58 + elapsed * .82, reveal, fade);
     this.snowfall(time, true);
   }

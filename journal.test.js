@@ -30,16 +30,18 @@ test('영상은 날짜순이며 같은 날의 사용자 지정 방문 순서를 
   assert.deepEqual(visits.map(visit=>visit.id),['ddp','namsan','gyeongbokgung']);
 });
 
-test('영상은 장소마다 5초이며 날짜가 먼저 등장하고 1초 뒤 랜드마크가 나타난다', () => {
+test('영상은 장소마다 6초이며 날짜가 사라진 뒤 랜드마크가 나타난다', () => {
   const plan = filmPlan(chronological([{ id: 'namsan', date: '2026-12-02' }, { id: 'ddp', date: '2026-12-02' }]));
-  assert.equal(plan.duration, 10);
+  assert.equal(plan.duration, 12);
   assert.equal(shotAt(.9, 2).dateReveal, 1);
-  assert.equal(shotAt(1, 2).reveal, 0);
+  assert.equal(shotAt(1, 2).dateOpacity, 1);
+  assert.equal(shotAt(1.25, 2).reveal, 0);
+  assert.equal(shotAt(1.34, 2).dateOpacity, 0);
   assert.ok(shotAt(1.5, 2).reveal > 0);
-  assert.equal(shotAt(2.45, 2).reveal, 1);
-  assert.ok(shotAt(4.95, 2).fade < .1);
-  assert.equal(shotAt(5, 2).index, 1);
-  assert.equal(shotAt(5, 2).reveal, 0);
+  assert.equal(shotAt(2.93, 2).reveal, 1);
+  assert.ok(shotAt(5.95, 2).fade < .1);
+  assert.equal(shotAt(6, 2).index, 1);
+  assert.equal(shotAt(6, 2).reveal, 0);
 });
 
 test('이전 버전의 12월 9~11일 임시 기록을 한 번만 정리한다', () => {
