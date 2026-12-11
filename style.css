@@ -1,3 +1,4 @@
+@font-face{font-family:"Dancing Script";src:url("/assets/DancingScript.ttf") format("truetype");font-weight:400 700;font-display:swap}
 :root{color-scheme:dark;font-family:system-ui,"Noto Sans KR",sans-serif;color:#ecf2f9;background:#101725;--ink:#edf2fa;--sub:#a4b2c8;--line:#28384e;--panel:#151f31;--accent:#c6d9ef;--accent-text:#132337}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
