@@ -49,7 +49,20 @@
       <dl class="stats"><div><dt>다녀온 곳</dt><dd id="place-count">0<span>곳</span></dd></div><div><dt>데이트한 날</dt><dd id="date-count">0<span>일</span></dd></div></dl>
     </div>
     <div id="timeline"></div>
-    <div class="timeline-actions"><button class="primary" id="open-export" type="button" disabled><span aria-hidden="true">▷</span> 타임라인 영상 제작하기</button></div>
+    <div class="timeline-actions">
+      <details class="soundtrack">
+        <summary>배경음악 추가 <span id="music-selected" hidden>선택됨</span></summary>
+        <p id="music-help">사용할 수 있는 음원 파일을 선택하세요. 선택한 파일은 이 기기에서만 처리합니다.</p>
+        <label for="music-file">음원 파일</label>
+        <input id="music-file" type="file" accept="audio/*,.mp3,.m4a,.wav" aria-describedby="music-help">
+        <div class="music-options" id="music-options" hidden>
+          <label for="music-offset">음원 시작 위치 (초)</label>
+          <input id="music-offset" type="number" min="0" step="0.1" value="0" required>
+          <button id="clear-music" type="button">선택 해제</button>
+        </div>
+      </details>
+      <button class="primary" id="open-export" type="button" disabled><span aria-hidden="true">▷</span> 타임라인 영상 제작하기</button>
+    </div>
   </aside>
   <p role="status" id="notice" class="notice"></p>
 </main>

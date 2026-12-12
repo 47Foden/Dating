@@ -232,8 +232,23 @@ function clearFilm() {
   $('download-film').removeAttribute('href');
 }
 
+const musicFile = $('music-file');
+const musicOffset = $('music-offset');
+function updateMusicSelection() {
+  const selected = Boolean(musicFile.files.length);
+  $('music-options').hidden = !selected;
+  $('music-selected').hidden = !selected;
+  musicOffset.value = '0';
+}
+musicFile.onchange = updateMusicSelection;
+$('clear-music').onclick = () => {
+  musicFile.value = '';
+  updateMusicSelection();
+  musicFile.focus();
+};
+
 $('open-export').onclick = () => {
-  if (controller) return;
+  if (controller || (musicFile.files.length && !musicOffset.reportValidity())) return;
   const plan = filmPlan(chronological(visits));
   if (!plan.clips.length) return;
   clearFilm();
@@ -258,7 +273,9 @@ $('render-film').onclick = async () => {
   $('film-progress').value = 0;
   $('film-status').textContent = '날짜순으로 ASCII 영상을 만들고 있어요. 이 탭을 열어 두세요.';
   try {
-    const result = await recordFilm(film, active.signal, value => $('film-progress').value = value);
+    const file = musicFile.files[0];
+    const music = file ? { file, offset:musicOffset.valueAsNumber } : null;
+    const result = await recordFilm(film, active.signal, value => $('film-progress').value = value, music);
     objectURL = URL.createObjectURL(result.blob);
     video.src = objectURL;
     video.hidden = false;

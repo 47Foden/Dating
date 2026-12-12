@@ -83,7 +83,18 @@ input{min-width:0;min-height:38px;border:1px solid #425675;border-radius:8px;bac
 .sequence .delete-visit{margin-left:2px;min-width:29px;min-height:29px;border:1px solid #955960;background:#532e3e;color:#ffd8dd;font-size:1.12rem;line-height:1}
 .sequence .delete-visit:hover{background:#79394e}
 .timeline-actions{padding:13px;border-top:1px solid #30445d}
-.timeline-actions button{width:100%}
+.timeline-actions>button{width:100%}
+.soundtrack{margin:0 0 8px;padding:8px 9px;border:1px solid #3b5370;border-radius:9px;font-size:.78rem;color:#dceafe}
+.soundtrack summary{cursor:pointer;font-weight:740}
+.soundtrack p{margin:7px 0;color:var(--sub);line-height:1.45}
+.soundtrack label{display:block;margin:5px 0 4px}
+.soundtrack input{width:100%;font-size:.75rem}
+.soundtrack input[type=file]{padding:5px;min-height:32px}
+#music-selected{margin-left:5px;color:#a6e7d2;font-size:.66rem}
+.music-options{display:grid;grid-template-columns:1fr auto;align-items:end;gap:4px 7px;margin-top:5px}
+.music-options label{grid-column:1/-1}
+.music-options input{min-height:30px}
+.music-options button{min-height:30px;border:1px solid #4c6686;border-radius:6px;background:#233651;color:#dfebfb;font-size:.73rem;padding:4px 7px}
 .primary{display:inline-flex;justify-content:center;align-items:center;gap:8px;border:1px solid #c0d5ec;border-radius:9px;background:var(--accent);color:var(--accent-text);padding:8px 11px;text-decoration:none;font-size:.81rem;font-weight:820}
 .primary:not(:disabled):hover{background:#e3effa}
 .icon-button{width:30px;height:30px;border:1px solid #516783;border-radius:8px;background:#233651;color:#dce9f6;font-size:20px;line-height:1}

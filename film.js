@@ -1,4 +1,5 @@
 import { paintModel } from './models.js';
+import { prepareSoundtrack } from './soundtrack.js';
 import { paintVillage, paintVillageLights } from './winter-village.js';
 
 const WIDTH = 1080;
@@ -280,23 +281,34 @@ export class SeoulFilm {
   }
 }
 
-async function recordFrames(film, signal, progress) {
+async function recordFrames(film, signal, progress, soundtrack) {
   const media = await import('/vendor/mediabunny.mjs');
   const options = { width: WIDTH, height: HEIGHT, bitrate: 5_000_000, frameRate: FPS };
-  const codec = await media.canEncodeVideo('avc', options) ? 'avc' :
-    await media.canEncodeVideo('vp9', options) ? 'vp9' : null;
-  if (!codec) return null;
+  const audioOptions = { numberOfChannels: 2, sampleRate: 48000, bitrate: 160_000 };
+  const candidates = soundtrack ? [['avc','aac'],['vp9','opus'],['vp8','opus']] : [['avc'],['vp9']];
+  let selected;
+  for (const [videoCodec, audioCodec] of candidates) {
+    if (!await media.canEncodeVideo(videoCodec, options)) continue;
+    if (audioCodec && !await media.canEncodeAudio(audioCodec, audioOptions)) continue;
+    selected = { videoCodec, audioCodec };
+    break;
+  }
+  if (!selected) return null;
+
   signal.throwIfAborted();
-  const mp4 = codec === 'avc';
+  const { videoCodec, audioCodec } = selected;
+  const mp4 = videoCodec === 'avc';
   const output = new media.Output({
     format: mp4 ? new media.Mp4OutputFormat() : new media.WebMOutputFormat(),
     target: new media.BufferTarget(),
   });
-  const source = new media.CanvasSource(film.canvas, { codec, bitrate:options.bitrate });
+  const source = new media.CanvasSource(film.canvas, { codec:videoCodec, bitrate:options.bitrate });
   output.addVideoTrack(source, { frameRate: FPS });
+  const audio = audioCodec ? new media.AudioBufferSource({ codec:audioCodec, bitrate:audioOptions.bitrate }) : null;
+  if (audio) output.addAudioTrack(audio);
+
   const total = film.plan.duration * FPS;
-  try {
-    await output.start();
+  async function renderVideoTrack() {
     for (let frame = 0; frame < total; frame++) {
       signal.throwIfAborted();
       film.draw(frame / FPS);
@@ -306,8 +318,18 @@ async function recordFrames(film, signal, progress) {
         await new Promise(resolve => setTimeout(resolve, 0));
       }
     }
-    signal.throwIfAborted();
     source.close();
+  }
+  async function renderAudioTrack() {
+    if (!audio) return;
+    await audio.add(soundtrack);
+    audio.close();
+  }
+
+  try {
+    await output.start();
+    await Promise.all([renderVideoTrack(), renderAudioTrack()]);
+    signal.throwIfAborted();
     await output.finalize();
     signal.throwIfAborted();
     progress(1);
@@ -321,19 +343,23 @@ async function recordFrames(film, signal, progress) {
   }
 }
 
-export async function recordFilm(film, signal, progress) {
+export async function recordFilm(film, signal, progress, music = null) {
   signal.throwIfAborted();
+  const soundtrack = music ? await prepareSoundtrack(music, film.plan.duration, signal) : null;
   await document.fonts.load('700 67px ' + SCRIPT_FONT);
   signal.throwIfAborted();
   if (globalThis.VideoEncoder) {
     let framed;
     try {
-      framed = await recordFrames(film, signal, progress);
+      framed = await recordFrames(film, signal, progress, soundtrack);
     } catch (error) {
-      if (signal.aborted) throw error;
+      if (signal.aborted || soundtrack) throw error;
       progress(0);
     }
     if (framed) return framed;
+  }
+  if (soundtrack) {
+    throw Error('이 브라우저에서 음악이 포함된 영상 형식을 저장할 수 없습니다. 최신 Chrome이나 Edge를 이용해 주세요.');
   }
   return recordRealtime(film, signal, progress);
 }
